@@ -30,7 +30,7 @@ def status() -> SmsStatus:
     s = get_settings()
     provider = s.sms_provider.lower()
     if provider == "console":
-        if s.app_env.lower() == "production":
+        if not s.is_development:
             return SmsStatus(False, provider, False,
                              "SMS is not configured. The console provider is disabled in production.")
         return SmsStatus(True, provider, True)
@@ -42,10 +42,14 @@ def status() -> SmsStatus:
 
 
 def dev_echo_allowed() -> bool:
-    """May the one-time code be returned to the browser? Development + console provider ONLY."""
+    """May the one-time code be returned to the browser? Development + console provider ONLY.
+
+    Also requires that the server only accepts browser requests from this computer, so a copy that
+    was put on a public address with APP_ENV=development still never hands out codes.
+    """
     s = get_settings()
-    return (s.app_env.lower() == "development" and s.sms_provider.lower() == "console"
-            and s.dev_otp_echo is not False)
+    return (s.is_development and s.sms_provider.lower() == "console"
+            and s.dev_otp_echo is not False and s.cors_origins_all_local)
 
 
 def send_sms(phone: str, text: str) -> None:

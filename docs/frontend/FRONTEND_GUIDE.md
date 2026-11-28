@@ -36,8 +36,8 @@ _Original guide by Sanjeev; updated for the current app (doctor verification, ro
 - The login token is kept in `sessionStorage` under `healthspeak.token`, so it is forgotten when the tab closes.
 - A doctor account that is **Pending Verification** is refused by every doctor endpoint (403) until an administrator
   approves, so the pending page shows no patient data. This is enforced by the backend, not the page.
-- The backend still exposes a public `POST /api/doctors/register` endpoint (it always creates a pending account);
-  the frontend no longer calls it.
+- There is no public doctor sign-up (the backend endpoint `POST /api/doctors/register` was removed too). Doctor
+  accounts are created by an administrator (`POST /api/admin/users`, role `doctor`).
 - The Pending Verification page is currently English-only.
 
 ## OTP (development demo mode)

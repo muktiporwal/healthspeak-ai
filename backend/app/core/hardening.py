@@ -76,10 +76,27 @@ class UnsafeProductionConfig(RuntimeError):
 
 
 def check_production(settings: Settings) -> None:
-    """Fail fast if a production deployment still uses development placeholders."""
-    if settings.app_env != "production":
+    """Fail fast if a live deployment still uses development placeholders.
+
+    Anything other than an explicit APP_ENV=development is checked as production (fail closed).
+    """
+    if settings.is_development:
         return
     problems = []
+    if settings.app_env.strip().lower() != "production":
+        problems.append(f"APP_ENV is {settings.app_env!r}: use 'production' for a live server, "
+                        "or exactly 'development' for a local demo")
+    provider = settings.sms_provider.strip().lower()
+    if provider not in ("console", "twilio"):
+        problems.append(f"SMS_PROVIDER {settings.sms_provider!r} is not supported")
+    elif provider == "twilio" and not (settings.twilio_account_sid and settings.twilio_auth_token
+                                       and settings.twilio_from_number):
+        problems.append("SMS_PROVIDER=twilio but the TWILIO_* settings are incomplete")
+    if settings.dev_otp_echo:
+        problems.append("DEV_OTP_ECHO is on: one-time codes must never be shown on screen in production")
+    insecure = [o for o in settings.cors_origin_list if o == "*" or not o.lower().startswith("https://")]
+    if insecure:
+        problems.append("CORS_ORIGINS must be https:// addresses (no '*', no plain http)")
     if "change-me" in settings.database_url:
         problems.append("DATABASE_URL still contains the example password")
     if settings.seed_demo_password:

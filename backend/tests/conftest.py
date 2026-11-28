@@ -5,6 +5,7 @@ development data is never touched. It is created and migrated automatically;
 every table is emptied before each test.
 """
 
+import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -16,7 +17,11 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.config import get_settings
+# Settings fail closed (APP_ENV defaults to production). The tests exercise the development demo behaviour
+# explicitly, so a checkout without a .env still runs them. This must happen before the app is imported.
+os.environ.setdefault("APP_ENV", "development")
+
+from app.core.config import get_settings  # noqa: E402
 from app.core.enums import Role, UiLanguage
 from app.database.base import Base
 from app.database.models import User

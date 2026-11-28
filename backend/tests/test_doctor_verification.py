@@ -1,9 +1,14 @@
-"""Doctor self-registration is PENDING until an administrator approves; role cannot be self-assigned."""
+"""A pending doctor application has no access until an administrator approves; nobody can self-assign a role.
+
+There is no public doctor sign-up any more: administrators create doctors. Pending applications are inserted
+directly here to test the approval workflow that still applies to them."""
 
 import pytest
 
 from app.core.consent import CONSENT_VERSION
-from app.core.enums import Role
+from app.core.enums import DoctorVerification, Role
+from app.database.models import DoctorProfile
+from app.services import user_service
 
 CONSENT = {"version": CONSENT_VERSION, "granted": True, "language": "en"}
 PASSWORD = "Doctor-Synthetic-1"
@@ -16,12 +21,20 @@ APPLICATION = {
 }
 
 
-def register(client, **over):
-    return client.post("/api/doctors/register", json={**APPLICATION, **over})
-
-
-def headers(r):
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+def pending_doctor(db, client, **over):
+    """A doctor application waiting for review. Returns (auth headers, user id)."""
+    data = {**APPLICATION, **over}
+    user = user_service.create_user(db, full_name=data["full_name"], password=PASSWORD, role=Role.DOCTOR,
+                                    email=data["email"], phone=data["phone"])
+    db.add(DoctorProfile(
+        user_id=user.id, qualification=data["qualification"], specialization=data["specialization"],
+        registration_number=data["registration_number"], registration_authority=data["registration_authority"],
+        hospital_name=data["hospital_name"], years_experience=data["years_experience"],
+        verification_status=DoctorVerification.PENDING.value))
+    db.commit()
+    r = client.post("/api/auth/login", json={"identifier": data["email"], "password": PASSWORD})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}, str(user.id)
 
 
 @pytest.fixture
@@ -40,42 +53,31 @@ def make_patient(client):
     return _make
 
 
-# ---------- registration ----------
+# ---------- no public doctor sign-up ----------
 
-def test_registration_creates_pending_doctor(client):
-    r = register(client)
-    assert r.status_code == 201, r.text
-    user = r.json()["user"]
-    assert user["role"] == "doctor" and user["verification_status"] == "pending"
-    assert "password" not in r.text
-
-
-def test_registration_requires_all_professional_details(client):
-    for field in ("qualification", "specialization", "registration_number", "registration_authority",
-                  "hospital_name", "years_experience", "email", "phone", "full_name"):
-        body = {k: v for k, v in APPLICATION.items() if k != field}
-        assert client.post("/api/doctors/register", json=body).status_code == 422, field
+@pytest.mark.parametrize("method", ["post", "put", "get"])
+def test_public_doctor_registration_no_longer_exists(client, db, method):
+    r = getattr(client, method)("/api/doctors/register", **({"json": APPLICATION} if method != "get" else {}))
+    assert r.status_code in (404, 405), r.text
+    assert db.query(DoctorProfile).count() == 0  # nothing was created, and no session was handed out
 
 
-def test_client_cannot_choose_a_role_or_status(client):
-    assert register(client, role="admin").status_code == 422
-    assert register(client, role="doctor", email="x@example.com").status_code == 422
-    assert register(client, verification_status="approved").status_code == 422
-
-
-def test_duplicate_account_or_registration_number_is_refused(client):
-    assert register(client).status_code == 201
-    assert register(client).status_code == 409  # same email
-    other = register(client, email="other@example.com", phone="9877700002")  # same council number
-    assert other.status_code == 409 and "registration number" in other.json()["detail"]
-    ok = register(client, email="third@example.com", phone="9877700003", registration_number="SYN/99999")
-    assert ok.status_code == 201
+def test_only_an_administrator_can_create_a_doctor_account(client, admin, auth_headers):
+    body = {"full_name": "Dr. Admin Made", "email": "adminmade@example.com", "password": PASSWORD, "role": "doctor"}
+    assert client.post("/api/admin/users", json=body).status_code == 401
+    for role in (Role.PATIENT, Role.STAFF, Role.DOCTOR):
+        assert client.post("/api/admin/users", headers=auth_headers(role), json=body).status_code == 403
+    made = client.post("/api/admin/users", headers=admin, json=body)
+    assert made.status_code == 201 and made.json()["role"] == "doctor"
+    login = client.post("/api/auth/login", json={"identifier": "adminmade@example.com", "password": PASSWORD})
+    assert client.get("/api/queue", headers={"Authorization": f"Bearer {login.json()['access_token']}"}
+                      ).status_code == 200  # created by an administrator = a working doctor account
 
 
 # ---------- a pending doctor has no doctor access ----------
 
-def test_pending_doctor_cannot_use_any_doctor_or_patient_endpoint(client, make_patient, departments):
-    h = headers(register(client))
+def test_pending_doctor_cannot_use_any_doctor_or_patient_endpoint(client, db, make_patient, departments):
+    h, _ = pending_doctor(db, client)
     for url in ("/api/doctors", "/api/appointments", "/api/doctor-schedules", "/api/departments"):
         assert client.get(url, headers=h).status_code == 403, url
     assert client.get("/api/queue", headers=h).status_code == 403
@@ -88,17 +90,16 @@ def test_pending_doctor_cannot_use_any_doctor_or_patient_endpoint(client, make_p
     assert client.get("/api/doctor/intakes/00000000-0000-0000-0000-000000000000", headers=h).status_code == 403
 
 
-def test_pending_doctor_can_only_see_own_status_and_profile(client):
-    h = headers(register(client))
+def test_pending_doctor_can_only_see_own_status_and_profile(client, db):
+    h, _ = pending_doctor(db, client)
     me = client.get("/api/users/me", headers=h).json()
     assert me["verification_status"] == "pending"
     st = client.get("/api/doctors/me/verification", headers=h).json()
     assert st["status"] == "pending" and st["profile"]["registration_number"] == "SYN/12345"
 
 
-def test_pending_doctor_cannot_be_assigned_patients_or_listed(client, auth_headers, make_patient, departments):
-    r = register(client)
-    doctor_id = r.json()["user"]["id"]
+def test_pending_doctor_cannot_be_assigned_patients_or_listed(client, db, auth_headers, make_patient, departments):
+    _, doctor_id = pending_doctor(db, client)
     staff = auth_headers(Role.STAFF)
     _, pid = make_patient()
     listed = client.get("/api/doctors", headers=staff).json()
@@ -116,22 +117,18 @@ def test_non_doctors_cannot_call_doctor_status_or_admin_endpoints(client, auth_h
 
 # ---------- administrator decision ----------
 
-def test_only_admin_can_review_applications(client, auth_headers):
-    uid = register(client).json()["user"]["id"]
+def test_only_admin_can_review_applications(client, db, auth_headers):
+    pending, uid = pending_doctor(db, client)
     for role in (Role.PATIENT, Role.STAFF, Role.DOCTOR):
         h = auth_headers(role)
         assert client.get("/api/admin/doctors", headers=h).status_code == 403
         assert client.post(f"/api/admin/doctors/{uid}/approve", headers=h).status_code == 403
         assert client.post(f"/api/admin/doctors/{uid}/reject", headers=h, json={"note": "no"}).status_code == 403
-    pending = headers(client.post("/api/auth/login", json={"identifier": "applicant@example.com",
-                                                           "password": PASSWORD}))
     assert client.post(f"/api/admin/doctors/{uid}/approve", headers=pending).status_code == 403  # cannot self-approve
 
 
-def test_admin_sees_applications_and_approval_unlocks_access(client, admin):
-    r = register(client)
-    uid = r.json()["user"]["id"]
-    h = headers(r)
+def test_admin_sees_applications_and_approval_unlocks_access(client, db, admin):
+    h, uid = pending_doctor(db, client)
     assert client.get("/api/queue", headers=h).status_code == 403
 
     pending = client.get("/api/admin/doctors", params={"status": "pending"}, headers=admin).json()
@@ -147,10 +144,8 @@ def test_admin_sees_applications_and_approval_unlocks_access(client, admin):
     assert client.post(f"/api/admin/doctors/{uid}/approve", headers=admin).status_code == 409  # already decided
 
 
-def test_rejection_needs_a_reason_and_keeps_access_closed(client, admin):
-    r = register(client)
-    uid = r.json()["user"]["id"]
-    h = headers(r)
+def test_rejection_needs_a_reason_and_keeps_access_closed(client, db, admin):
+    h, uid = pending_doctor(db, client)
     assert client.post(f"/api/admin/doctors/{uid}/reject", headers=admin, json={}).status_code == 422
     done = client.post(f"/api/admin/doctors/{uid}/reject", headers=admin, json={"note": "Number not found at council"})
     assert done.status_code == 200 and done.json()["profile"]["verification_status"] == "rejected"
@@ -163,10 +158,10 @@ def test_decisions_are_audited(client, admin, db):
     from sqlalchemy import select
 
     from app.database.models import AuditEvent
-    uid = register(client).json()["user"]["id"]
+    _, uid = pending_doctor(db, client)
     client.post(f"/api/admin/doctors/{uid}/approve", headers=admin, json={})
     actions = {a for (a,) in db.execute(select(AuditEvent.action))}
-    assert {"doctor.registered", "doctor.approved"} <= actions
+    assert "doctor.approved" in actions
 
 
 def test_unknown_application_is_404(client, admin):
@@ -205,7 +200,7 @@ def _confirmed_intake(client, patient_headers, staff, dept_id, text="Chest pain 
     return iid
 
 
-def test_doctor_reads_only_intakes_assigned_to_them(client, admin, auth_headers, make_user, login,
+def test_doctor_reads_only_intakes_assigned_to_them(client, db, admin, auth_headers, make_user, login,
                                                     make_patient, departments):
     staff = auth_headers(Role.STAFF)
     mine = make_user(Role.DOCTOR, email="mine@example.com")
@@ -226,7 +221,7 @@ def test_doctor_reads_only_intakes_assigned_to_them(client, admin, auth_headers,
     # another doctor, a patient and a pending doctor all get nothing
     assert client.get(f"/api/doctor/intakes/{iid}", headers=them).status_code == 404
     assert client.get(f"/api/doctor/intakes/{iid}", headers=ph).status_code == 403
-    pending = headers(register(client))
+    pending, _ = pending_doctor(db, client)
     assert client.get(f"/api/doctor/intakes/{iid}", headers=pending).status_code == 403
     # doctors still cannot edit: the staff-only intake routes stay closed
     assert client.get(f"/api/intakes/{iid}", headers=me).status_code == 403

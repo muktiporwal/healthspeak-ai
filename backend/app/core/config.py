@@ -4,7 +4,11 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
+from urllib.parse import urlparse
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 # config.py -> core -> app -> backend -> repository root
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -22,7 +26,9 @@ class Settings(BaseSettings):
 
     app_name: str = "HealthSpeak AI API"
     app_version: str = "0.1.0"
-    app_env: str = "development"
+    # Fail closed: only the exact value "development" turns on development behaviour (demo OTP echo,
+    # API docs, relaxed startup checks). Unset, "prod", "staging" or a typo all count as production.
+    app_env: str = "production"
 
     # Use 127.0.0.1, not "localhost": on Windows "localhost" tries IPv6 (::1) first,
     # Docker only publishes the port on IPv4, and the IPv6 attempt can hang.
@@ -55,8 +61,9 @@ class Settings(BaseSettings):
     twilio_auth_token: str | None = None
     twilio_from_number: str | None = None
     # Show the one-time code on screen so a laptop demo works without an SMS account.
-    # None = automatic: ON only when APP_ENV=development AND SMS_PROVIDER=console. It can never
-    # be on in any other environment, whatever this is set to.
+    # None = automatic: ON only when APP_ENV=development AND SMS_PROVIDER=console AND every
+    # CORS origin is this computer. It can never be on in any other setup, whatever this is set
+    # to (and DEV_OTP_ECHO=true in production makes the server refuse to start).
     dev_otp_echo: bool | None = None
 
     # --- Chat assistant ---
@@ -94,8 +101,19 @@ class Settings(BaseSettings):
     audio_keep_after_processing: bool = False
 
     @property
+    def is_development(self) -> bool:
+        """True only for an explicit APP_ENV=development. Everything else is treated as production."""
+        return self.app_env.strip().lower() == "development"
+
+    @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def cors_origins_all_local(self) -> bool:
+        """True when every allowed browser origin is this computer (localhost / loopback)."""
+        origins = self.cors_origin_list
+        return bool(origins) and all(urlparse(o).hostname in _LOCAL_HOSTS for o in origins)
 
 
 @lru_cache

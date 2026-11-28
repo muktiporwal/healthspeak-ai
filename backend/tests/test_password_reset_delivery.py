@@ -70,9 +70,11 @@ def test_dev_mode_shows_code_on_screen_and_it_really_works(client, make_user, mo
     assert _confirm(client, body["dev_code"]).status_code == 204  # real verification, not a bypass
 
 
-@pytest.mark.parametrize("env,provider", [("production", "twilio"), ("staging", "console"),
-                                          ("development", "twilio")])
-def test_dev_code_never_returned_outside_development_console(client, make_user, monkeypatch, env, provider):
+@pytest.mark.parametrize("env,provider,expected", [("production", "twilio", 202), ("development", "twilio", 202),
+                                                   # any value except "development" is production: console refused
+                                                   ("staging", "console", 503)])
+def test_dev_code_never_returned_outside_development_console(client, make_user, monkeypatch, env, provider,
+                                                             expected):
     make_user(Role.PATIENT, phone=PHONE)
     monkeypatch.setattr(sms_service, "send_sms", lambda p, t: None)
     s = get_settings()
@@ -80,7 +82,7 @@ def test_dev_code_never_returned_outside_development_console(client, make_user, 
                         ("twilio_auth_token", "t"), ("twilio_from_number", "+10000000000")):
         monkeypatch.setattr(s, name, value)
     r = _req(client)
-    assert r.status_code == 202 and "dev_code" not in r.json()
+    assert r.status_code == expected and "dev_code" not in r.json()
 
 
 def test_console_provider_is_not_ready_in_production(monkeypatch):

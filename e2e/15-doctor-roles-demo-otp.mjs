@@ -1,6 +1,10 @@
 // End to end (synthetic data only): Dogri is hidden from the language pickers, the development OTP is shown as a
-// labelled demo notification, a self-registered doctor is Pending until an administrator approves, and every role
+// labelled demo notification, a doctor application is Pending until an administrator approves, and every role
 // lands on its own dashboard (decided by the server's account data).
+// There is no public doctor sign-up any more. A pending application is made by creating the doctor as an
+// administrator and inserting the application row straight into the SCRATCH database (E2E_DB, default
+// healthspeak_e2e_scratch, in the healthspeak-db container). Never point this at the development database.
+import { execFileSync } from "node:child_process";
 import { launch } from "./cdp.mjs";
 
 const [, , BROWSER, SEED_PW] = process.argv;
@@ -14,6 +18,17 @@ const post = (path, body, token) => page.eval(`fetch('${API}${path}', {method:'P
 const stamp = Date.now().toString().slice(-7);
 const DOC_EMAIL = `e2e.doctor${stamp}@example.com`;
 const DOC_PW = `E2E-Doctor-${stamp}`;
+const E2E_DB = process.env.E2E_DB || "healthspeak_e2e_scratch";
+// Administrator creates the doctor account; the application row (status pending) goes into the scratch DB.
+async function makePendingDoctor({ name, email, phone, number }) {
+  const adm = await post("/auth/login", { identifier: "admin@example.com", password: SEED_PW });
+  const made = await post("/admin/users", { full_name: name, email, phone, password: DOC_PW, role: "doctor" }, adm.body.access_token);
+  if (made.status !== 201) throw new Error("cannot create doctor: " + made.status);
+  const sql = `INSERT INTO doctor_profiles (id, user_id, qualification, specialization, registration_number, registration_authority, hospital_name, years_experience, verification_status, created_at, updated_at) VALUES (gen_random_uuid(), '${made.body.id}', 'MBBS', 'General Medicine', '${number}', 'Synthetic Council', 'Synthetic Hospital', 4, 'pending', now(), now())`;
+  execFileSync("docker", ["exec", "healthspeak-db", "psql", "-U", "healthspeak", "-d", E2E_DB, "-v", "ON_ERROR_STOP=1", "-c", sql], { stdio: "pipe" });
+  const lg = await post("/auth/login", { identifier: email, password: DOC_PW });
+  return lg.body.access_token;
+}
 const login = async (id, pw) => {
   await page.goto(APP);
   await page.waitFor("window.__t.has('Your Language') || document.querySelector('.auth-form') || document.querySelector('.staff-layout')", 20000);
@@ -34,13 +49,10 @@ try {
   check("English, Hindi and Urdu are still offered", ["en|", "hi|", "ur|"].every((p) => opts.some((o) => o.startsWith(p))), opts.join(", "));
 
   // ---- doctor registration (API) then UI behaviour ----
-  const reg = await post("/doctors/register", {
-    full_name: `Dr E2E ${stamp}`, email: DOC_EMAIL, phone: "93" + stamp.padStart(8, "0"), password: DOC_PW,
-    qualification: "MBBS", specialization: "General Medicine", registration_number: `E2E/${stamp}`,
-    registration_authority: "Synthetic Council", hospital_name: "Synthetic Hospital", years_experience: 4,
-  });
-  check("doctor registration is accepted as pending", reg.status === 201 && reg.body.user.verification_status === "pending", JSON.stringify(reg.body).slice(0, 120));
-  const pendingToken = reg.body.access_token;
+  const publicReg = await post("/doctors/register", { full_name: "Dr Public", email: `e2e.public${stamp}@example.com`, password: DOC_PW });
+  check("public doctor registration no longer exists (404/405)", [404, 405].includes(publicReg.status), publicReg.status);
+  const pendingToken = await makePendingDoctor({ name: `Dr E2E ${stamp}`, email: DOC_EMAIL, phone: "93" + stamp.padStart(8, "0"), number: `E2E/${stamp}` });
+  check("a pending doctor application was created for the check", Boolean(pendingToken));
   const blocked = await page.eval(`fetch('${API}/queue', {headers:{Authorization:'Bearer ${pendingToken}'}}).then(r => r.status)`);
   check("a pending doctor's token is refused by doctor endpoints (403)", blocked === 403, blocked);
 
@@ -113,12 +125,8 @@ try {
   chips = await chipTexts();
   check("after leaving the doctor login the Patient option is back", chips.length === 3, chips.join(", "));
 
-  const pend = await post("/doctors/register", {
-    full_name: `Dr Pending ${stamp}`, email: `e2e.pending${stamp}@example.com`, phone: "94" + stamp.padStart(8, "0"),
-    password: DOC_PW, qualification: "MBBS", specialization: "General Medicine", registration_number: `E2E/P${stamp}`,
-    registration_authority: "Synthetic Council", hospital_name: "Synthetic Hospital", years_experience: 2,
-  });
-  check("a second pending doctor was registered for the login check", pend.status === 201, pend.status);
+  const pend = await makePendingDoctor({ name: `Dr Pending ${stamp}`, email: `e2e.pending${stamp}@example.com`, phone: "94" + stamp.padStart(8, "0"), number: `E2E/P${stamp}` });
+  check("a second pending doctor was created for the login check", Boolean(pend));
   await openLogin();
   await chooseDoctorMode();
   await fillAndSubmit(`e2e.pending${stamp}@example.com`, DOC_PW);

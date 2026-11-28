@@ -26,7 +26,7 @@ settings = get_settings()
 check_production(settings)  # refuses to start with development placeholders in production
 install_log_filter()  # access logs never contain query strings (search terms may be names)
 
-_prod = settings.app_env == "production"
+_prod = not settings.is_development  # anything but an explicit APP_ENV=development
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,

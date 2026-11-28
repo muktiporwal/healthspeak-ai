@@ -568,12 +568,21 @@ and all its data permanently.
 
 ## Doctor verification, role dashboards, demo OTP (migration 0014)
 
-**Doctor sign-up is never an instant doctor.** `POST /api/doctors/register` (public) creates the account with the
-role fixed by the server (the request has no role field; extra fields are rejected) and a `doctor_profiles` row with
-status **pending**: qualification, specialization, registration number, state council, hospital, years of
-experience. `core/permissions.require_roles` then refuses EVERY doctor endpoint (403) until an administrator approves
+**Environment fails closed.** `APP_ENV` defaults to `production`; only the exact value `development` enables demo
+behaviour (on-screen reset code, `/docs`). Unset, `prod`, `staging` or a typo are all treated as production, and a
+production start is refused unless: the database password is not the example and `SEED_DEMO_PASSWORD` is unset, `CORS_ORIGINS` are `https://`
+addresses (no `*`, no localhost), `SMS_PROVIDER` is `console`/`twilio` (twilio needs all three `TWILIO_*` values),
+`DEV_OTP_ECHO` is not on, and raw audio retention is off. The on-screen code additionally needs the console provider and
+CORS origins that are all localhost, so a demo copy left on a public address never shows codes. Local demo: keep
+`APP_ENV=development` in your `.env`.
+
+**There is no public doctor sign-up.** `POST /api/doctors/register` was removed (it let anyone flood the approval list or
+claim a real doctor's registration number). An administrator creates doctor accounts with `POST /api/admin/users`
+(role `doctor`); those have no `doctor_profiles` row and count as verified. A `doctor_profiles` row with status
+**pending** (applications created before this change) still gets NO doctor access: `core/permissions.require_roles`
+refuses EVERY doctor endpoint (403) until an administrator approves
 (`POST /api/admin/doctors/{id}/approve`, or `/reject` with a required reason). Both decisions are audited
-(`doctor.registered/approved/rejected`). A doctor's own status is at `GET /api/doctors/me/verification` (the only
+(`doctor.approved/rejected`). A doctor's own status is at `GET /api/doctors/me/verification` (the only
 endpoint open to a pending doctor). Pending doctors also cannot be assigned patients or appear in doctor pickers.
 Nobody can change their own role: preferences/profile/registration bodies reject a `role` field, and creating
 other roles stays administrator-only. Approved doctors read (read-only) the intake, priority, symptoms, field evidence
