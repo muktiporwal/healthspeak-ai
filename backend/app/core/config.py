@@ -44,8 +44,25 @@ class Settings(BaseSettings):
 
     # --- Authentication ---
     session_ttl_minutes: int = 480  # 8 hours, roughly one hospital shift
-    login_max_failed_attempts: int = 5
+    # Wrong passwords before the ACCOUNT is locked (any source). Deliberately higher than
+    # login_max_failed_per_source, so one attacker is stopped first and cannot lock other people out.
+    login_max_failed_attempts: int = 10
     login_lockout_minutes: int = 15
+    # Wrong passwords from ONE address for ONE account within login_lockout_minutes before that address is
+    # refused (429) for that account. It never locks the account itself.
+    login_max_failed_per_source: int = 5
+    # --- Rate limits for public endpoints (per client address, per server process; 0 = unlimited) ---
+    # Generous on purpose: many people can share one hospital network address. Tune for your site.
+    rate_limit_enabled: bool = True
+    login_per_ip_per_minute: int = 30
+    register_per_ip_per_hour: int = 30
+    password_reset_request_per_ip_per_hour: int = 15
+    password_reset_confirm_per_ip_per_hour: int = 30
+    # Extra reverse proxies whose X-Forwarded-For THIS app should read (0 = none). Uvicorn already handles a proxy
+    # or tunnel running on the same PC (such as cloudflared); only set 1 for a proxy on another machine, or when
+    # uvicorn runs with --no-proxy-headers. With the wrong value every visitor can look like the proxy and would
+    # share one limit; with 0 behind a remote proxy the same happens.
+    trusted_proxy_hops: int = 0
     # Country code added to bare 10-digit phone numbers ("9876543210" -> "+919876543210").
     default_phone_country_code: str = "91"
 
@@ -99,6 +116,18 @@ class Settings(BaseSettings):
     audio_max_seconds: int = 120
     # Raw audio is deleted right after transcription unless this is true.
     audio_keep_after_processing: bool = False
+
+    @property
+    def login_failed_per_source_limit(self) -> int:
+        """Wrong passwords from one address for one account before that address is refused.
+
+        Always BELOW the account-lock threshold, whatever the two settings say, so a single address is stopped
+        before it can lock the account for everyone else. 0 = this limit is off.
+        """
+        per_source, lock_at = self.login_max_failed_per_source, self.login_max_failed_attempts
+        if per_source <= 0:
+            return 0
+        return per_source if per_source < lock_at else max(lock_at - 1, 0)
 
     @property
     def is_development(self) -> bool:

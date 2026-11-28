@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.enums import Role
 from app.core.security import hash_token
 from app.database.models import AuditEvent, AuthSession, User
@@ -48,7 +49,7 @@ def test_failures_are_indistinguishable(client, make_user):
 
 def test_lockout_after_repeated_failures(client, make_user, db):
     user = make_user(Role.PATIENT, email="lock@example.com")
-    for _ in range(5):
+    for _ in range(get_settings().login_max_failed_attempts):
         assert _login(client, "lock@example.com", "wrong").status_code == 401
     # Locked now: even the correct password is refused.
     assert _login(client, "lock@example.com").status_code == 401

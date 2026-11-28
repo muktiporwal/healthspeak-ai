@@ -58,6 +58,7 @@ const FALLBACK_MESSAGES = {
   404: "Not found.",
   409: "This conflicts with existing information.",
   422: "Please check the information you entered.",
+  429: "Too many attempts. Please wait a few minutes and try again.",
 };
 
 // Turn FastAPI error bodies into one readable sentence.

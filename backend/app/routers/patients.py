@@ -10,9 +10,11 @@ Access in this phase (least privilege):
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
+from app.core import ratelimit
+from app.core.config import get_settings
 from app.core.consent import CONSENT_VERSION, consent_text
 from app.core.enums import ConsentType, Role, UiLanguage
 from app.core.permissions import require_roles
@@ -77,7 +79,8 @@ def current_consent(language: UiLanguage = UiLanguage.EN) -> ConsentTextOut:
 
 @router.post("/patients/register", response_model=PatientRegistered,
              status_code=status.HTTP_201_CREATED)
-def register(body: PatientSelfRegister, db: Session = Depends(get_db)) -> PatientRegistered:
+def register(body: PatientSelfRegister, request: Request, db: Session = Depends(get_db)) -> PatientRegistered:
+    ratelimit.enforce("register", request, get_settings().register_per_ip_per_hour, 3600)
     try:
         user, patient = patient_service.register_self(db, body)
     except (patient_service.ConsentVersionMismatch, patient_service.ConsentRequired) as e:

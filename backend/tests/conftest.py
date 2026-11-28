@@ -175,6 +175,18 @@ def make_user(db) -> Callable[..., User]:
     return _make
 
 
+@pytest.fixture(autouse=True)
+def _rate_limits_off_unless_a_test_turns_them_on(monkeypatch):
+    """Most tests log in / register many times from the one test address; the limiter is tested in
+    test_security_phase2.py, which switches it on explicitly. The counters always start empty."""
+    from app.core.ratelimit import limiter
+
+    monkeypatch.setattr(get_settings(), "rate_limit_enabled", False)
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
 @pytest.fixture
 def login(client) -> Callable[..., dict]:
     """Log in and return Authorization headers."""

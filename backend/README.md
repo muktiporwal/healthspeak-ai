@@ -576,6 +576,20 @@ addresses (no `*`, no localhost), `SMS_PROVIDER` is `console`/`twilio` (twilio n
 CORS origins that are all localhost, so a demo copy left on a public address never shows codes. Local demo: keep
 `APP_ENV=development` in your `.env`.
 
+**Rate limits and lockout (security phase 2).** Public endpoints are limited per client address (`app/core/ratelimit.py`):
+login (30/min), patient sign-up (30/h), password-reset request (15/h) and confirm (30/h); over the limit the API answers
+`429` with `Retry-After`, without touching the database or logging who it was. Failed logins are also counted per
+address AND account: 5 wrong passwords from one address refuse that address for that account for 15 minutes (the account
+itself is not locked), and the account lock needs 10 wrong passwords from any addresses, so one attacker can no longer lock
+a doctor or administrator out, while guessing from many addresses still locks it. Limits are held in memory per server
+process (N workers = up to N times the limit) and reset on restart. The address is what uvicorn reports: the connecting
+socket, or the visitor's `X-Forwarded-For` address when the request comes through a proxy/tunnel on the same PC (uvicorn's
+default; the demo's `cloudflared` works this way, and a forged header cannot win because uvicorn takes the rightmost entry
+it does not trust). For a proxy on ANOTHER machine, or `--no-proxy-headers`, set `TRUSTED_PROXY_HOPS=1`; check with two
+different visitors that they do not hit each other's limit.
+Limits are shared by everyone behind one network address (for example a hospital's NAT), so someone on the same network could
+make another person's login from that address fail for 15 minutes; tune the values for your site.
+
 **There is no public doctor sign-up.** `POST /api/doctors/register` was removed (it let anyone flood the approval list or
 claim a real doctor's registration number). An administrator creates doctor accounts with `POST /api/admin/users`
 (role `doctor`); those have no `doctor_profiles` row and count as verified. A `doctor_profiles` row with status
