@@ -68,8 +68,9 @@ try {
   await t("btn('End Chat')");
   await page.waitFor("document.querySelector('.overlay')");
   await page.eval("[...document.querySelectorAll('.overlay button')].find(b => b.innerText.trim() === 'End chat').click()");
-  await page.waitFor("window.__t.toast().includes('sent for staff review')", 120000); // real translation runs inside submit
-  await page.waitFor(`window.__t.has('E2E ${stamp}')`);
+  // Wait for the PERSISTENT result (the saved intake in the patient's records), not the 3-second success toast, which a
+  // busy browser can miss while the real translation model runs inside the submit.
+  await page.waitFor(`[...document.querySelectorAll('.history-row')].some(r => r.innerText.includes('E2E ${stamp}') && r.innerText.includes('Awaiting staff review'))`, 120000);
   check("submitted intake appears on dashboard as awaiting review",
         await page.eval(`[...document.querySelectorAll('.history-row')].some(r => r.innerText.includes('E2E ${stamp}') && r.innerText.includes('Awaiting staff review'))`));
   await page.eval(`[...document.querySelectorAll('.history-row')].find(r => r.innerText.includes('E2E ${stamp}')).querySelector('button').click()`);
