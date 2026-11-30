@@ -331,6 +331,24 @@ def plan_turn(*, lang: str, combined_en: str, details: dict, asked: list[str], s
         why = listing([_name(x, lang) for x in dept_meta["why"]]) or dname
         return (t["dept_clear"] if strength == "clear" else t["dept_likely"]).format(dept=dname, why=why)
 
+    def urgent_dept_sentence() -> str:
+        """Emergency turn: when the rules tie (for example chest pain and breathing trouble) name the tied
+        departments as the closest PRELIMINARY options instead of saying nothing could be narrowed down.
+        A clear match, or no match at all, uses the normal wording. Staff still choose the department."""
+        if dept_meta and dept_meta["status"] == "ambiguous" and suggestion["candidates"]:
+            cands = suggestion["candidates"]
+            tied = [c for c in cands if c["score"] == cands[0]["score"]][:3]
+            names = [_dept_name(c.get("code"), c["name"], lang) for c in tied]
+            why: list[str] = []
+            for c in tied:
+                for m in c["matches"]:
+                    term = term_for_phrase(m["phrase"]) or m["phrase"]
+                    if term not in why:
+                        why.append(term)
+            return t["dept_urgent_tie"].format(list=listing(names),
+                                               why=listing([_name(x, lang) for x in why]) or listing(names))
+        return dept_sentence()
+
     meta_common = {
         "engine": DIALOGUE_ENGINE, "asked_so_far": asked,
         "symptoms": [{"term": m.term, "status": m.status,
@@ -344,7 +362,7 @@ def plan_turn(*, lang: str, combined_en: str, details: dict, asked: list[str], s
         parts = [t["urgent"].format(number=emergency_number)]
         if understood:
             parts.append(t["understood"].format(list=listing(understood)))
-        parts += [dept_sentence(), t["prelim"], t["next"]]
+        parts += [urgent_dept_sentence(), t["prelim"], t["next"]]
         return Turn(" ".join(parts), {**meta_common, "stage": "urgent", "asked": None})
 
     slot = next_slot(ex, details, asked, max_questions)

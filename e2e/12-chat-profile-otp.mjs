@@ -72,8 +72,8 @@ try {
   check("profile details can be changed", true);
 
   await t("btn('Change number')");
-  await page.waitFor("window.__t.byPh('Enter your mobile number')");
-  await t(`set(window.__t.byPh('Enter your mobile number'), '${PHONE2}')`);
+  await page.waitFor("window.__t.byPh('Enter 10-digit mobile number')");
+  await t(`set(window.__t.byPh('Enter 10-digit mobile number'), '${PHONE2}')`);
   await t("btn('Send code')");
   await page.waitFor("document.querySelector('[data-testid=dev-otp]')", 20000);
   const code = await devCode();
@@ -165,8 +165,8 @@ try {
   await t("btn('Log in')");
   await page.waitFor("window.__t.has('Welcome Back')");
   await t("btn('Forgot Password?')");
-  await page.waitFor("window.__t.byPh('Enter your mobile number')");
-  await t(`set(window.__t.byPh('Enter your mobile number'), '${PHONE2}')`);
+  await page.waitFor("window.__t.byPh('Enter 10-digit mobile number')");
+  await t(`set(window.__t.byPh('Enter 10-digit mobile number'), '${PHONE2}')`);
   await t("btn('Send code')");
   await page.waitFor("document.querySelector('[data-testid=dev-otp]')", 20000);
   const resetCode = await devCode();

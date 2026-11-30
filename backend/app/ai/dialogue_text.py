@@ -39,6 +39,8 @@ TEMPLATES: dict[str, dict[str, str]] = {
                         "departments could also fit."),
         "dept_unclear": ("I could not narrow this down to one department yet. Medical staff will choose "
                          "the right one after reading your message."),
+        "dept_urgent_tie": ("The closest departments for a first check look like {list}, because you mentioned "
+                            "{why}. Staff will decide which one."),
         "dept_default": ("I did not find a symptom that points to a specific department, so staff will "
                          "choose one for you after reading your message."),
         "prelim": ("This is only a preliminary suggestion to help the medical staff. I cannot diagnose "
@@ -89,6 +91,8 @@ TEMPLATES: dict[str, dict[str, str]] = {
                         "सही हो सकते हैं।"),
         "dept_unclear": ("मैं अभी एक विभाग तक सीमित नहीं कर पाया। आपका संदेश पढ़ने के बाद चिकित्सा कर्मचारी सही "
                          "विभाग चुनेंगे।"),
+        "dept_urgent_tie": ("पहली जाँच के लिए {list} सबसे नज़दीकी विभाग लगते हैं, क्योंकि आपने {why} बताया। "
+                            "कौन-सा विभाग होगा, यह स्टाफ तय करेगा।"),
         "dept_default": ("मुझे ऐसा कोई लक्षण नहीं मिला जो किसी खास विभाग की ओर इशारा करे, इसलिए आपका संदेश पढ़ने के "
                          "बाद कर्मचारी विभाग चुनेंगे।"),
         "prelim": ("यह केवल चिकित्सा कर्मचारियों की मदद के लिए एक प्रारंभिक सुझाव है। मैं निदान या दवा नहीं बता "
@@ -138,6 +142,8 @@ TEMPLATES: dict[str, dict[str, str]] = {
                         "مناسب ہو سکتے ہیں۔"),
         "dept_unclear": ("میں ابھی ایک شعبے تک محدود نہیں کر سکا۔ آپ کا پیغام پڑھنے کے بعد طبی عملہ مناسب شعبہ "
                          "منتخب کرے گا۔"),
+        "dept_urgent_tie": ("پہلی جانچ کے لیے {list} قریب ترین شعبے لگتے ہیں، کیونکہ آپ نے {why} بتایا۔ "
+                            "کون سا شعبہ ہوگا، یہ عملہ طے کرے گا۔"),
         "dept_default": ("مجھے ایسی کوئی علامت نہیں ملی جو کسی خاص شعبے کی طرف اشارہ کرے، اس لیے آپ کا پیغام پڑھنے کے "
                          "بعد عملہ شعبہ منتخب کرے گا۔"),
         "prelim": ("یہ صرف طبی عملے کی مدد کے لیے ایک ابتدائی تجویز ہے۔ میں تشخیص یا دوا نہیں بتا سکتا، اور شعبے کی "
@@ -190,6 +196,8 @@ TEMPLATES: dict[str, dict[str, str]] = {
                         "विभाग बी ठीक होई सकदे न।"),
         "dept_unclear": ("मैं हून इक विभाग तगर नेईं पुज्जी सकेआ। तुंदा संदेश पढ़ने परैंत मेडिकल स्टाफ ठीक "
                          "विभाग चुनग।"),
+        "dept_urgent_tie": ("पैह्ली जाँच आस्तै {list} सभ थमां नेड़ले विभाग लगदे न, कीजे तुसें {why} दस्सेआ। "
+                            "कुस विभाग च जाना ऐ, ए स्टाफ तय करग।"),  # DRAFT wording, needs a fluent Dogri speaker
         "dept_default": ("मिगी कोई ऐसा लक्षण नेईं मिलेआ जेह्ड़ा कुसै खास विभाग वल्ल इशारा करदा होऐ, इस करी "
                          "तुंदा संदेश पढ़ने परैंत स्टाफ विभाग चुनग।"),
         "prelim": ("एह् सिर्फ मेडिकल स्टाफ दी मदद आस्तै इक शुरुआती सुझाव ऐ। मैं बमारी दी पन्छान नेईं करी "

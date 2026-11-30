@@ -46,10 +46,10 @@ try {
   await t("btn('Sign up')");
   await page.waitFor("window.__t.has('Create your account')");
   const langOptions = await page.eval("[...document.querySelector('form.signup select').options].map(o=>o.text).join(',')");
-  check("sign-up language list is English/Hindi/Urdu/Dogri", langOptions === "English,Hindi,Urdu,Dogri — डोगरी", langOptions);
+  check("sign-up language list is English/Hindi/Urdu (Dogri is hidden)", langOptions === "English,Hindi,Urdu", langOptions);
   await page.eval("window.__t.set(document.querySelector('form.signup select'), 'Urdu')");
   await t(`set(window.__t.byPh('e.g. Ankit'), ${JSON.stringify(name)})`);
-  await t(`set(window.__t.byPh('+91 Enter your mobile'), '${mobile}')`);
+  await t(`set(window.__t.byPh('Enter 10-digit mobile'), '${mobile}')`);
   await t("set('form.signup input[type=date]', '1992-03-04')");
   await page.eval("window.__t.set(document.querySelectorAll('form.signup select')[1], 'Female')");
   await t("set(window.__t.byPh('At least 8 characters'), 'E2E-Synthetic-Pass-1')");
@@ -81,12 +81,12 @@ try {
   // 6. duplicate sign-up -> friendly conflict message
   await t("btn('Log in')"); await page.waitFor("window.__t.has('Welcome Back')");
   await t("btn('Sign up')"); await page.waitFor("window.__t.has('Create your account')");
-  const leftover = await page.eval(`({ name: window.__t.byPh('e.g. Ankit').value, mobile: window.__t.byPh('+91 Enter your mobile').value,
+  const leftover = await page.eval(`({ name: window.__t.byPh('e.g. Ankit').value, mobile: window.__t.byPh('Enter 10-digit mobile').value,
     dob: document.querySelector('form.signup input[type=date]').value, agreed: document.querySelector('form.signup input[type=checkbox]').checked })`);
   check("previous person's sign-up details are cleared (kiosk privacy)",
         !leftover.name && !leftover.mobile && !leftover.dob && !leftover.agreed, JSON.stringify(leftover));
   await t(`set(window.__t.byPh('e.g. Ankit'), 'Another Synthetic')`);
-  await t(`set(window.__t.byPh('+91 Enter your mobile'), '${mobile}')`);
+  await t(`set(window.__t.byPh('Enter 10-digit mobile'), '${mobile}')`);
   await t("set('form.signup input[type=date]', '1990-01-01')");
   await page.eval("window.__t.set(document.querySelectorAll('form.signup select')[1], 'Male')");
   await t("set(window.__t.byPh('At least 8 characters'), 'E2E-Synthetic-Pass-2')");

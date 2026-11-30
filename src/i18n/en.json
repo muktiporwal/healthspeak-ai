@@ -50,7 +50,7 @@
     "forgotText": "Online password reset is not available yet. Please ask the hospital front desk to reset your password.",
     "joinEyebrow": "JOIN HEALTHSPEAK AI", "createTitle": "Create your account", "createText": "Join as a patient. Make care more connected.",
     "speakingLanguage": "Language you will speak in (voice and chat)", "fullName": "Full Name", "fullNamePh": "e.g. Ankit Kumar",
-    "mobile": "Mobile Number", "mobilePh": "+91 Enter your mobile number", "dob": "Date of Birth", "gender": "Gender",
+    "mobile": "Mobile Number", "mobilePh": "Enter 10-digit mobile number", "mobileInvalid": "Enter a valid 10-digit mobile number that starts with 6, 7, 8 or 9.", "dob": "Date of Birth", "gender": "Gender",
     "select": "Select", "createPassword": "Create Password", "passwordMin": "At least 8 characters",
     "agreeA": "I have read and agree to the", "consentLink": "consent statement",
     "creating": "Creating account...", "createAccount": "Create Account", "haveAccount": "Already have an account?",

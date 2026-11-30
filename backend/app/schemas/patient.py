@@ -5,10 +5,12 @@ from datetime import UTC, date, datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.core.config import get_settings
 from app.core.enums import ConsentMethod, ConsentType, Gender, UiLanguage
-from app.core.security import normalize_email, normalize_phone
+from app.core.security import normalize_email, normalize_indian_mobile
 from app.schemas.user import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, UserOut
+
+
+PHONE_MESSAGE = "Enter a valid 10-digit Indian mobile number (starting with 6-9), or +91 followed by 10 digits."
 
 
 def _phone(v: str | None, *, required: bool) -> str | None:
@@ -16,9 +18,9 @@ def _phone(v: str | None, *, required: bool) -> str | None:
         if required:
             raise ValueError("Mobile number is required.")
         return None
-    norm = normalize_phone(v, get_settings().default_phone_country_code)
+    norm = normalize_indian_mobile(v)
     if norm is None:
-        raise ValueError("Enter a valid phone number (8-15 digits).")
+        raise ValueError(PHONE_MESSAGE)
     return norm
 
 

@@ -53,6 +53,7 @@ import Profile from "./pages/patient/Profile.jsx";
 import PastHistory from "./pages/patient/PastHistory.jsx";
 import ForgotPassword from "./pages/auth/ForgotPassword.jsx";
 import SuggestionCard from "./pages/patient/SuggestionCard.jsx";
+import { isValidPhone, phoneInputProps } from "./utils/phone.js";
 import {
   openConversation,
   sendMessage,
@@ -769,6 +770,7 @@ export default function App() {
               e.preventDefault();
               if (!name || !mobile || !dob || !gender || password.length < 8)
                 return notify(t("auth.completeAll"));
+              if (!isValidPhone(mobile)) return notify(t("auth.mobileInvalid"));
               if (!agreed) return notify(t("auth.acceptConsent"));
               if (busy) return;
               Busy(true);
@@ -832,8 +834,7 @@ export default function App() {
             <Field
               label={t("auth.mobile")}
               placeholder={t("auth.mobilePh")}
-              value={mobile}
-              onChange={(e) => M(e.target.value)}
+              {...phoneInputProps(mobile, M)}
               required
             />
             <div className="two">

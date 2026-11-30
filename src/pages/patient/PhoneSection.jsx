@@ -6,6 +6,7 @@ import { BadgeCheck, TriangleAlert } from "lucide-react";
 import { Btn, Field } from "../../components/ui.jsx";
 import { confirmPhoneCode, requestPhoneCode } from "../../services/auth.js";
 import { translateError } from "../../i18n/index.js";
+import { isValidPhone, phoneForInput, phoneInputProps } from "../../utils/phone.js";
 import DevSmsNotice from "../../components/DevSmsNotice.jsx";
 
 export default function PhoneSection({ profile, onChanged, notify }) {
@@ -25,11 +26,12 @@ export default function PhoneSection({ profile, onChanged, notify }) {
     SetDev(null);
   };
   const start = (number) => {
-    SetPhone(number || "");
+    SetPhone(phoneForInput(number));
     SetOpen(true);
   };
   const send = async () => {
     if (!phone.trim() || busy) return notify(t("forgot.needMobile"));
+    if (!isValidPhone(phone)) return notify(t("auth.mobileInvalid"));
     SetBusy(true);
     try {
       const res = await requestPhoneCode(phone);
@@ -91,10 +93,7 @@ export default function PhoneSection({ profile, onChanged, notify }) {
           <Field
             label={t("profile.newPhone")}
             placeholder={t("auth.mobilePh")}
-            value={phone}
-            onChange={(e) => SetPhone(e.target.value)}
-            inputMode="tel"
-            autoComplete="tel"
+            {...phoneInputProps(phone, SetPhone)}
           />
           <p className="small-note">{t("profile.phoneCodeNote")}</p>
           <div className="actions">

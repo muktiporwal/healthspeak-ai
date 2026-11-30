@@ -5,9 +5,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
-from app.core.config import get_settings
 from app.core.enums import DoctorVerification, Role, UiLanguage
-from app.core.security import normalize_email, normalize_phone
+from app.core.security import normalize_email, normalize_indian_mobile
 
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
@@ -51,9 +50,9 @@ class ContactFields(BaseModel):
     def _norm_phone(cls, v: str | None) -> str | None:
         if v is None or not v.strip():
             return None
-        norm = normalize_phone(v, get_settings().default_phone_country_code)
+        norm = normalize_indian_mobile(v)
         if norm is None:
-            raise ValueError("Enter a valid phone number (8-15 digits).")
+            raise ValueError("Enter a valid 10-digit Indian mobile number (starting with 6-9), or +91 followed by 10 digits.")
         return norm
 
     @model_validator(mode="after")
