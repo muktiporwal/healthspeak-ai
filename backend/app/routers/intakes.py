@@ -156,7 +156,8 @@ def submit_conversation(conv: Conversation = Depends(_my_conversation),
                         user: User = Depends(patient_only), db: Session = Depends(get_db)):
     try:
         return intake_service.submit(db, conv, user)
-    except (intake_service.ConversationClosed, intake_service.NothingToSubmit) as e:
+    except (intake_service.ConversationClosed, intake_service.NothingToSubmit,
+            intake_service.ConsentMissing) as e:
         _fail(e)
 
 
