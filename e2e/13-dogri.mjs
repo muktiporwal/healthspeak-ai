@@ -114,7 +114,8 @@ try {
   const review = await page.eval("document.querySelector('.review-list').innerText");
   check("the review step shows the patient's own Dogri words", review.includes("मिगी कल्लै थमां") && review.includes("बड़ा तेज ऐ"));
   await page.eval("[...document.querySelectorAll('.overlay button')].find(b => b.innerText.trim() === 'End chat').click()");
-  await page.waitFor("window.__t.toast().includes('sent for staff review')", 90000);
+  // This patient was just registered, so a saved row in their records is this intake (the 3-second toast can be missed).
+  await page.waitFor("document.querySelectorAll('.history-row:not(.head)').length >= 1", 90000);
   check("the Dogri intake is submitted", true);
 
   // ---- what staff receive ----

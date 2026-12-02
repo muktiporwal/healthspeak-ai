@@ -39,7 +39,8 @@ async function patientSubmits(text) {
   await t("btn('End Chat')");
   await page.waitFor("document.querySelector('.overlay')");
   await page.eval("[...document.querySelectorAll('.overlay button')].find(b => b.innerText.trim() === 'End chat').click()");
-  await page.waitFor("window.__t.toast().includes('sent for staff review')");
+  // Wait for the saved intake in the patient's records, not the 3-second success toast.
+  await page.waitFor(`[...document.querySelectorAll('.history-row')].some(r => r.innerText.includes(${JSON.stringify(text.slice(0, 40))}) && r.innerText.includes('Awaiting staff review'))`, 60000);
   await logout();
 }
 async function staffOpens(stampText) {

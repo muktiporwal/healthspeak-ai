@@ -71,7 +71,8 @@ try {
   check("the review step lists only the health message (not the jokes or the bomb request)",
         reviewList.includes("severe chest pain") && !/joke|bomb|weather|France/.test(reviewList), reviewList);
   await page.eval("[...document.querySelectorAll('.overlay button')].find(b => b.innerText.trim() === 'End chat').click()");
-  await page.waitFor("window.__t.toast().includes('sent for staff review')", 90000);
+  // This patient was just registered, so a saved row in their records is this intake (the 3-second toast can be missed).
+  await page.waitFor("document.querySelectorAll('.history-row:not(.head)').length >= 1", 90000);
 
   // ---- staff: queue, priority, evidence ----
   await page.eval("sessionStorage.removeItem('healthspeak.token')");

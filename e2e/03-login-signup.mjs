@@ -33,7 +33,8 @@ try {
   // 3. logout -> home, token gone, server rejects it
   const staffToken = await page.eval("sessionStorage.getItem('healthspeak.token')");
   await t("btn('Log out')");
-  await page.waitFor("window.__t.has('Your Health,') && window.__t.toast().includes('logged out')");
+  // Wait for the PERSISTENT logged-out state, not the 3-second "logged out" toast.
+  await page.waitFor("window.__t.has('Your Health,') && !sessionStorage.getItem('healthspeak.token')");
   check("logout returns home and clears token", !(await page.eval("sessionStorage.getItem('healthspeak.token')")));
   const meAfter = await page.eval(`fetch('${process.env.E2E_API || "http://127.0.0.1:8000/api"}/users/me',{headers:{Authorization:'Bearer ${staffToken}'}}).then(r=>r.status)`);
   check("old token rejected by server after logout", meAfter === 401, `status ${meAfter}`);

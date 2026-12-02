@@ -68,7 +68,13 @@ try {
   await t("btn('End Chat')");
   await page.waitFor("document.querySelector('.overlay')");
   await page.eval("[...document.querySelectorAll('.overlay button')].find(b => b.innerText.trim() === 'End chat').click()");
-  await page.waitFor("window.__t.toast().includes('sent for staff review')", 15000);
+  // Wait for the SAVED intake, not the 3-second success toast. The marker is at the end of the transcript, which the
+  // dashboard cuts off, so ask the API for this patient's own intakes.
+  for (const t0 = Date.now(); ; await sleep(250)) {
+    const mine = await apiGet("/patients/me/intakes");
+    if (Array.isArray(mine) && mine.some((i) => i.original_text.includes(MARK) && i.review_status === "pending_review")) break;
+    if (Date.now() - t0 > 60000) throw new Error("the voice intake was never saved");
+  }
   check("intake submitted", true);
 
   // second intake in Hindi (typed) to exercise the translation-unavailable path

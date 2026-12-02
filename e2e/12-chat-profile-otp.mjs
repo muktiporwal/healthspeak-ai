@@ -130,7 +130,8 @@ try {
   const review = await page.eval("document.querySelector('.review-list').innerText");
   check("the review step lists the patient's own words before sending", /My stomach has been hurting/.test(review) && /severe and I also have a fever/.test(review));
   await page.eval("[...document.querySelectorAll('.overlay button')].find(b => b.innerText.trim() === 'End chat').click()");
-  await page.waitFor("window.__t.toast().includes('sent for staff review')", 60000);
+  // This patient was just registered, so a saved row in their records is this intake (the 3-second toast can be missed).
+  await page.waitFor("document.querySelectorAll('.history-row:not(.head)').length >= 1", 60000);
   check("the intake is submitted", true);
 
   // ---- what staff receive ----
