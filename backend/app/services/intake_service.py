@@ -187,6 +187,10 @@ def add_message(db: Session, conv: Conversation, data: MessageCreate) -> tuple[M
 
 def submit(db: Session, conv: Conversation, user: User) -> IntakeRecord:
     """Turn the conversation's patient messages into an intake awaiting staff review."""
+    # Consent can be withdrawn after the chat started. Check it again now, before anything is
+    # created, changed or committed (and before translation/analysis can run).
+    if not patient_service.has_valid_consent(conv.patient):
+        raise ConsentMissing
     if conv.status != ConversationStatus.OPEN.value:
         raise ConversationClosed
     # Greetings, off-topic and unsafe messages stay in the chat log but never become part of the intake.

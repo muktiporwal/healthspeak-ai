@@ -138,6 +138,54 @@ def test_withdrawn_consent_blocks_new_messages(client, patient):
     assert client.post("/api/conversations", headers=h).status_code == 403
 
 
+def test_valid_consent_allows_submit(client, patient, db):
+    h, pid = patient()
+    cid = _converse(client, h, ("Sore throat since Monday.", "en", "text"))
+    r = client.post(f"/api/conversations/{cid}/submit", headers=h)
+    assert r.status_code == 201, r.text
+    assert [i.patient_id for i in db.scalars(select(IntakeRecord)).all()] == [uuid.UUID(pid)]
+    assert client.get(f"/api/conversations/{cid}", headers=h).json()["status"] == "submitted"
+
+
+def test_withdrawn_consent_blocks_submit(client, patient, db, monkeypatch):
+    from app.services import analysis_service, translation_service
+
+    def _must_not_run(*args, **kwargs):
+        raise AssertionError("translation/analysis must not run when submit is blocked")
+
+    monkeypatch.setattr(translation_service, "translate_intake", _must_not_run)
+    monkeypatch.setattr(analysis_service, "analyse_if_possible", _must_not_run)
+
+    h, _ = patient()
+    # A Hindi message, so a successful submit would also have needed translation.
+    cid = _converse(client, h, (HINDI, "hi", "text"))
+    # Consent is withdrawn AFTER the conversation and its messages already exist.
+    r = client.post("/api/patients/me/consents", headers=h, json={**CONSENT, "granted": False})
+    assert r.status_code < 300, r.text
+
+    r = client.post(f"/api/conversations/{cid}/submit", headers=h)
+    assert r.status_code == 403
+
+    # Nothing was created or changed by the blocked attempt.
+    assert db.scalars(select(IntakeRecord)).all() == []
+    assert "intake.submitted" not in set(db.scalars(select(AuditEvent.action)).all())
+    conv = client.get(f"/api/conversations/{cid}", headers=h).json()
+    assert conv["status"] == "open" and conv["submitted_at"] is None
+    assert len(conv["messages"]) == 2  # the patient's message and the assistant's reply are untouched
+
+
+def test_submit_works_again_once_consent_is_granted_again(client, patient, db):
+    h, _ = patient()
+    cid = _converse(client, h, ("Lower back pain.", "en", "text"))
+    client.post("/api/patients/me/consents", headers=h, json={**CONSENT, "granted": False})
+    assert client.post(f"/api/conversations/{cid}/submit", headers=h).status_code == 403
+    assert db.scalars(select(IntakeRecord)).all() == []
+
+    client.post("/api/patients/me/consents", headers=h, json=CONSENT)  # consent granted again
+    assert client.post(f"/api/conversations/{cid}/submit", headers=h).status_code == 201
+    assert len(db.scalars(select(IntakeRecord)).all()) == 1
+
+
 def test_patient_cannot_touch_another_patients_conversation(client, patient):
     h1, _ = patient("9811100001", "Synthetic One")
     h2, _ = patient("9811100002", "Synthetic Two")
