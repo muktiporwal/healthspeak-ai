@@ -189,7 +189,14 @@ Everything runs on this computer. The browser records audio and uploads it to
 used the browser's built-in speech recognition, which sends audio to Google or
 Microsoft servers — it has been removed.)
 
-**1. Install the AI packages** (from `backend\`, ~200 MB, CPU version):
+**1. Install the AI packages** (from `backend\`). With an NVIDIA GPU (recommended; several GB):
+
+```powershell
+..\.venv\Scripts\python.exe -m pip install -r requirements-ai.txt
+..\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132
+```
+
+Without an NVIDIA GPU (CPU build; Medium is then slow):
 
 ```powershell
 ..\.venv\Scripts\python.exe -m pip install -r requirements-ai.txt --extra-index-url https://download.pytorch.org/whl/cpu
@@ -197,7 +204,7 @@ Microsoft servers — it has been removed.)
 
 ffmpeg must be installed and on PATH (`ffmpeg -version`).
 
-**2. Download the speech model** (~1 GB, once per computer):
+**2. Download the speech model** (Whisper Medium, ~3 GB, once per computer):
 
 ```powershell
 ..\.venv\Scripts\python.exe -m app.ai.download_models
@@ -222,9 +229,9 @@ screen shows why, and staff can type the English version (or press
 
 | Setting | Default | Notes |
 |---|---|---|
-| Speech model | `openai/whisper-small` (Apache-2.0, 0.97 GB) | Revision pinned |
+| Speech model | `openai/whisper-medium` (Apache-2.0, 2.9 GB) | Revision pinned. `openai/whisper-small` only if you set it yourself |
 | Translation model | `ai4bharat/indictrans2-indic-en-dist-200M` (MIT, 0.91 GB) | `...-indic-en-1B` (4.1 GB) is more accurate; set `TRANSLATION_MODEL_ID`/`_REVISION` |
-| Device | `auto` (GPU if a CUDA PyTorch is installed) | See GPU note below |
+| Device | `auto` (GPU if a CUDA PyTorch is installed) | `cuda` without a usable GPU is reported as an error |
 | Audio | max 10 MB / 120 s; webm, ogg, wav, mp3, m4a | Type checked by content, not file name |
 | Raw audio | deleted right after transcription | Stored meanwhile in `%LOCALAPPDATA%\HealthSpeakAI\audio` |
 
@@ -233,12 +240,16 @@ text the patient approved/edited (the message), and model id/revision, duration,
 processing time and a SHA-256 of the audio — but not the audio itself.
 
 **Status:** staff/admin can call `GET /api/ai/status` (add `?load=true` to load
-models now) to see whether each model is ready, unavailable, or failed, and why.
+models now) to see each model's name, revision, device and state, and whether
+PyTorch can use the GPU. The server also prints the speech model, revision and
+device when it starts. `python -m app.ai.preflight --load` checks the same
+without the server. Every transcription record stores `model_id`,
+`model_revision`, `device` and `processing_ms`, and the transcription API returns them.
 
-**Measured on this development PC** (i7-11700K CPU, CPU-only PyTorch, synthetic
-English text-to-speech recordings): model load ≈ 1.5–5 s; a 6 s recording takes
-≈ 5–7 s; a 44 s recording ≈ 35 s (roughly real time). Transcription of the
-synthetic sample was word-for-word correct.
+**Measured on this development PC** (3 December 2026, one 6.3 s synthetic
+English clip): Medium on the RTX 3070 about 0.7 s (about 2.5 GB GPU memory with
+translation loaded); Medium on the CPU about 15 s. Fuller results, including
+medicine names, numbers, negation and noise, are in `docs/evaluation/`.
 
 **Not yet verified (be careful):**
 - Hindi and Urdu *speech* recognition quality — no Hindi/Urdu speech samples were
@@ -253,9 +264,9 @@ synthetic sample was word-for-word correct.
   been reviewed by fluent speakers. This does not show that translations are
   correct. Check medical vocabulary and Hindi/Urdu–English code-switching.
 
-**GPU (optional, faster):** this PC has an NVIDIA RTX 3070. Installing the CUDA
-build of PyTorch (~2.5 GB download) lets `AI_DEVICE=auto` use it:
-`..\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cu126`
+**GPU:** the development PC has an NVIDIA RTX 3070 (8 GB) and uses PyTorch
+2.15.0 built for CUDA 13.2 (`+cu132`). Other cards or drivers may need a
+different build: see <https://pytorch.org>.
 
 ## Structured intake and department suggestion (Phase 6)
 
@@ -394,8 +405,8 @@ unseen wording these rules have caught well under all of it each time they were
 checked (7 of 17, later 11 of 20, same author), so treat silence from them as
 meaning nothing. Hindi/Urdu wording awaiting review: `TRANSLATION_REVIEW.md`. **Not clinically validated.**
 
-The patient intake screens always show "call 112" (`src/components/EmergencyNotice.jsx`,
-static, English only until a reviewed translation exists).
+The screens have no always-visible emergency banner; "call 112" is given only in chat safety replies,
+so a message the rules miss gets no emergency advice.
 
 ## Queue, appointments, notifications, dashboards (Phase 7)
 
@@ -603,7 +614,7 @@ the real models recognise or translate speech.
 $env:HEALTHSPEAK_AI_TESTS = "1"; ..\.venv\Scripts\python.exe -m pytest tests/test_speech.py tests/test_dogri.py tests/test_language_pipeline.py
 ```
 
-Recorded 3 December 2026: that command's three files had 87 passed, 0 failed,
+Recorded 3 December 2026 with Whisper Medium: that command's three files had 87 passed, 0 failed,
 but **only 10 of the 87 load a real model**; the rest do not.
 
 | Real-model test | Cases | What it checks |
@@ -614,7 +625,7 @@ but **only 10 of the 87 load a real model**; the rest do not.
 | Language pipeline, Dogri | 1 | Outcome is printed; urgency is not asserted |
 
 No Hindi, Urdu or Dogri speech is tested. The normal run recorded the same day:
-1,232 passed, 0 failed, 10 skipped. More detail and limits:
+1,236 passed, 0 failed, 10 skipped. More detail and limits:
 [MODEL_TEST_REPORT.md](../MODEL_TEST_REPORT.md).
 
 ## Stopping the database

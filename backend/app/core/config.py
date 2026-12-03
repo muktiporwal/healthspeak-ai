@@ -102,8 +102,10 @@ class Settings(BaseSettings):
     # --- Local AI: speech recognition + translation (Phase 5) ---
     ai_enabled: bool = True
     # Revisions are pinned so the code/weights used never change silently.
-    asr_model_id: str = "openai/whisper-small"
-    asr_model_revision: str = "973afd24965f72e36ca33b3055d56a652f456b4d"
+    # Speech recognition is Whisper Medium. Small is a fallback that must be chosen explicitly
+    # (set BOTH values, or use start-demo.ps1 -Speech small); the app never switches by itself.
+    asr_model_id: str = "openai/whisper-medium"
+    asr_model_revision: str = "abdf7c39ab9d0397620ccaea8974cc764cd0953e"
     translation_model_id: str = "ai4bharat/indictrans2-indic-en-dist-200M"
     translation_model_revision: str = "d66a2122ad6d28184f3dc3797b652bd80ae3f65f"
     ai_device: str = "auto"  # auto | cpu | cuda

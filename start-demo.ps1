@@ -1,14 +1,17 @@
 # Starts the HealthSpeak AI local demo on Windows (synthetic data only). Do LAPTOP_SETUP.md first.
 #
-#   powershell -ExecutionPolicy Bypass -File .\start-demo.ps1                  Whisper Small (the default)
-#   powershell -ExecutionPolicy Bypass -File .\start-demo.ps1 -Speech medium   Whisper Medium (optional download)
-#   ... -Device cpu | cuda     force the processor for speech and translation
+#   powershell -ExecutionPolicy Bypass -File .\start-demo.ps1                  Whisper Medium on the NVIDIA GPU
+#   ... -Device cpu            run on the processor on purpose (Medium is slow there)
+#   ... -Speech small          low-resource fallback, only when you ask for it
 #   ... -CheckOnly             run the checks, start nothing
+#
+# Without -Device the script requires a working NVIDIA GPU and stops if there is none.
+# It never changes to a smaller model or to the CPU by itself.
 #
 # Opens two windows (backend and website). Close both to stop them; "docker compose stop" stops the database.
 # Nothing is written to .env.
 param(
-    [ValidateSet('small', 'medium')] [string]$Speech = 'small',
+    [ValidateSet('medium', 'small')] [string]$Speech = 'medium',
     [ValidateSet('auto', 'cpu', 'cuda')] [string]$Device = 'auto',
     [switch]$CheckOnly
 )
@@ -49,21 +52,31 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
 if (-not (Test-Path (Join-Path $backend 'app\ml\artifacts\department.joblib'))) {
     Write-Warning 'ML models are not built (the rules still work). From backend\: ..\.venv\Scripts\python.exe -m app.ml.train'
 }
+# Settings for this window and the windows opened below; they take priority over .env. Always set
+# explicitly, so that an older ASR_MODEL_ID or AI_DEVICE line in .env cannot quietly change the choice.
+if ($Speech -eq 'medium') {
+    $env:ASR_MODEL_ID = 'openai/whisper-medium'
+    $env:ASR_MODEL_REVISION = 'abdf7c39ab9d0397620ccaea8974cc764cd0953e'
+} else {
+    $env:ASR_MODEL_ID = 'openai/whisper-small'
+    $env:ASR_MODEL_REVISION = '973afd24965f72e36ca33b3055d56a652f456b4d'
+}
+$env:AI_DEVICE = $Device
+$env:HF_HUB_OFFLINE = '1'
+
+# Load the speech model once, on the chosen device, before starting anything.
+$check = @('-m', 'app.ai.preflight', '--load')
+if ($Device -eq 'auto') { $check += '--require-gpu' }
+Push-Location $backend
+try { & $python @check; $code = $LASTEXITCODE } finally { Pop-Location }
+if ($code -ne 0) {
+    Stop-Demo "Speech model check failed (see above). Fix it, or choose on purpose: -Device cpu (slow with Medium) or -Speech small -Device cpu."
+}
 if ($CheckOnly) { Write-Host 'Checks passed. Nothing was started.'; exit 0 }
 
 Push-Location $root
 try { & docker compose up -d --wait; $code = $LASTEXITCODE } finally { Pop-Location }
 if ($code -ne 0) { Stop-Demo 'The database did not start. See the Docker message above.' }
-
-# These settings apply only to the windows opened below.
-if ($Speech -eq 'medium') {
-    $env:ASR_MODEL_ID = 'openai/whisper-medium'
-    $env:ASR_MODEL_REVISION = 'abdf7c39ab9d0397620ccaea8974cc764cd0953e'
-} else {
-    Remove-Item env:ASR_MODEL_ID, env:ASR_MODEL_REVISION -ErrorAction SilentlyContinue
-}
-if ($Device -ne 'auto') { $env:AI_DEVICE = $Device } else { Remove-Item env:AI_DEVICE -ErrorAction SilentlyContinue }
-$env:HF_HUB_OFFLINE = '1'
 
 Start-Process powershell -WorkingDirectory $backend -ArgumentList '-NoExit', '-Command', '..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000'
 Start-Process powershell -WorkingDirectory $root -ArgumentList '-NoExit', '-Command', 'npm.cmd run dev -- --port 5173 --strictPort'

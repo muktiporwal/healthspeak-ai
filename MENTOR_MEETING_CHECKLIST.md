@@ -7,7 +7,7 @@
 - [ ] Priority ML is **shadow only**; it never changes the saved priority. Emergency rules decide.
 - [ ] ML data is **synthetic**, written by an AI coding assistant. The scores are not clinical accuracy.
 - [ ] The emergency rules still miss a lot: **11 of 20** on the latest fresh sentences (same author, not independent).
-- [ ] Tests: 1,232 backend passed (10 skipped), 87 in the real-model files (only 10 of them load a real model), 294/294 browser checks; suite 15 not run.
+- [ ] Tests: 1,236 backend passed (10 skipped), 87 in the real-model files (only 10 of them load a real model), 294/294 browser checks; suite 15 not run.
 - [ ] The latest work is on branch `presentation/healthspeak-demo-2026-12-04`, **not merged into `main`**.
 
 ## Questions to ask, most important first
@@ -26,7 +26,6 @@
 ## Ask for approval
 
 - [ ] Merging the presentation branch into `main` after review.
-- [ ] The shorter emergency notice wording: "Contact emergency services directly. Do not wait for HealthSpeak AI: staff see this chat only after you send it."
 
 ## Before the meeting
 

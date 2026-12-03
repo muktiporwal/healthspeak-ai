@@ -68,6 +68,8 @@ class TranscriptionOut(BaseModel):
     text: str | None = Field(validation_alias="transcript_text")
     duration_seconds: float | None
     model_id: str | None
+    model_revision: str | None = None
+    device: str | None = None
     processing_ms: int | None
 
     @computed_field  # type: ignore[prop-decorator]

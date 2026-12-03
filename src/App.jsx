@@ -53,7 +53,6 @@ import Profile from "./pages/patient/Profile.jsx";
 import PastHistory from "./pages/patient/PastHistory.jsx";
 import ForgotPassword from "./pages/auth/ForgotPassword.jsx";
 import SuggestionCard from "./pages/patient/SuggestionCard.jsx";
-import EmergencyNotice from "./components/EmergencyNotice.jsx";
 import { isValidPhone, phoneInputProps } from "./utils/phone.js";
 import {
   openConversation,
@@ -901,7 +900,6 @@ export default function App() {
       )}
       {page === "voice" && (
         <div className="voice-screen">
-          <EmergencyNotice />
           <header>
             <Brand go={go} />
             <LanguageSwitcher onChange={changeUiLanguage} />
@@ -1006,7 +1004,6 @@ export default function App() {
       )}
       {page === "chat" && (
         <div className="chat-page">
-          <EmergencyNotice />
           <header>
         <Brand go={go}/>
         <div>
@@ -1254,7 +1251,6 @@ export default function App() {
       )}
       {modal === "endchat" && (
         <ModalBox title={t("chat.reviewTitle")} close={() => Modal("")}>
-          <EmergencyNotice sticky={false} />
           <p>{t("chat.reviewText")}</p>
           <ol className="review-list">
             {messages.filter((m) => m.by === "patient" && !m.skip).map((m, i) => (
@@ -1317,8 +1313,6 @@ function Auth({ children, go, onLanguage }) {
       </aside>
       <main className="auth-main">
         <LanguageSwitcher onChange={onLanguage} className="auth-lang" />
-        {/* an unsent chat message ends up here when the visitor must log in first */}
-        <EmergencyNotice sticky={false} />
         {children}
       </main>
     </div>

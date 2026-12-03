@@ -33,19 +33,13 @@ const measure = (scope) => page.eval(`(() => {
   if (sel) { text.font = getComputedStyle(sel).font; const s = getComputedStyle(sel);
     selectNeeds = Math.ceil(text.measureText(sel.options[sel.selectedIndex].text).width + parseFloat(s.paddingLeft) + parseFloat(s.paddingRight)); }
   return { vw: innerWidth, vh: innerHeight, overflow: document.documentElement.scrollWidth > innerWidth + 1,
-    notice: box('[data-testid=emergency-notice]'), call: box('.emergency-call'), header: box('header'),
+    header: box('header'),
     endChat: box('header .btn'), select: box('header select'), selectNeeds,
     input: box('.sendline input'), send: box('.sendline button'), modal: box(':scope > section'),
-    buttons: [...root.querySelectorAll(':scope > section .btn')].map(e => { const r = e.getBoundingClientRect(); return { y: Math.round(r.top), b: Math.round(r.bottom), r: Math.round(r.right) }; }),
-    noticeText: root.querySelector('[data-testid=emergency-notice]')?.innerText || '',
-    callFont: parseFloat(getComputedStyle(root.querySelector('.emergency-call') || root).fontSize) };
+    buttons: [...root.querySelectorAll(':scope > section .btn')].map(e => { const r = e.getBoundingClientRect(); return { y: Math.round(r.top), b: Math.round(r.bottom), r: Math.round(r.right) }; }), };
 })()`);
 
-const noticeOk = (m, label, limit) => {
-  check(`[${label}] 112 is readable and tappable`, !!m.call && m.call.h >= 36 && m.callFont >= 14 && /112/.test(m.noticeText) && /Do not wait for HealthSpeak AI/.test(m.noticeText), JSON.stringify(m.call));
-  check(`[${label}] the notice takes at most ${Math.round(limit * 100)}% of the height`, m.notice.h <= m.vh * limit, `${m.notice.h}px of ${m.vh}`);
-  check(`[${label}] no sideways scrolling`, !m.overflow);
-};
+const fits = (m, label) => check(`[${label}] no sideways scrolling`, !m.overflow);
 
 try {
   await page.goto(APP);
@@ -66,13 +60,13 @@ try {
     await page.eval("[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Log in').click()");
     await page.waitFor("document.querySelector('.auth-main')", 20000);
     let m = await measure(".auth-main");
-    noticeOk(m, `${label} log-in`, 0.2);
+    fits(m, `${label} log-in`);
     await shot(`${label}-login`);
     await t("btn('Sign up')");
     await page.waitFor("document.querySelector('form.signup')", 20000);
     await page.eval("window.scrollTo(0, 0)");
     m = await measure(".auth-main");
-    noticeOk(m, `${label} sign-up`, 0.2);
+    fits(m, `${label} sign-up`);
     await shot(`${label}-signup`);
 
     // ---------- chat and review dialog, logged in ----------
@@ -82,7 +76,7 @@ try {
     await t("btn('Start Text Chat')");
     await page.waitFor("document.querySelector('.chat-page')", 20000);
     m = await measure(".chat-page");
-    noticeOk(m, `${label} chat`, 0.2);
+    fits(m, `${label} chat`);
     check(`[${label} chat] the header is one tidy row`, m.header.h <= 90 && m.endChat.h <= 48 && m.endChat.r <= m.vw, JSON.stringify([m.header, m.endChat]));
     check(`[${label} chat] the language box is wide enough for its text`, m.select.w >= m.selectNeeds && m.select.r <= m.vw, `${m.select.w}px, needs ${m.selectNeeds}px`);
     check(`[${label} chat] message box and Send are on screen without scrolling`, m.input.b <= m.vh && m.send.b <= m.vh && m.send.r <= m.vw && m.send.w >= 36 && m.input.w >= m.vw * 0.55, JSON.stringify([m.input, m.send]));
@@ -93,13 +87,12 @@ try {
     await page.eval("window.scrollTo(0, document.documentElement.scrollHeight)");
     await sleep(300);
     m = await measure(".chat-page");
-    check(`[${label} chat, after a reply] 112 and Send both reachable`, m.call.y >= 0 && m.call.b <= m.vh && m.send.b <= m.vh, JSON.stringify([m.call, m.send]));
+    check(`[${label} chat, after a reply] Send is reachable`, m.send.b <= m.vh, JSON.stringify(m.send));
     await shot(`${label}-chat-reply`);
     await t("btn('End Chat')");
     await page.waitFor("document.querySelector('.overlay > section')", 20000);
     await sleep(300);
     m = await measure(".overlay");
-    check(`[${label} review] 112 visible when the dialog opens`, m.call.y >= 0 && m.call.b <= m.vh, JSON.stringify(m.call));
     check(`[${label} review] the dialog fits the width`, m.modal.x >= 0 && m.modal.r <= m.vw, JSON.stringify(m.modal));
     await shot(`${label}-review`);
     const reachable = await page.eval(`(() => { const b = [...document.querySelectorAll('.overlay .btn')]; const last = b[b.length - 1];
@@ -118,8 +111,7 @@ try {
   await page.eval("document.querySelector('.sendline input').scrollIntoView({ block: 'end', behavior: 'instant' })");
   await sleep(400);
   const s = await measure(".chat-page");
-  check("[360x360] 112 stays on screen, in a small notice", s.call.y >= 0 && s.call.b <= s.vh && s.notice.h <= s.vh * 0.2, JSON.stringify([s.call, s.notice]));
-  check("[360x360] the message box is on screen and not covered by the notice", s.input.b <= s.vh && s.input.y >= s.notice.b, JSON.stringify([s.input, s.notice]));
+  check("[360x360] the message box is on screen", s.input.b <= s.vh, JSON.stringify(s.input));
   await shot("360x360-chat");
 } catch (e) {
   check("script completed", false, e.message);

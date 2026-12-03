@@ -10,8 +10,8 @@ Every number below describes the listed examples only. None of it is evidence of
 
 | Component | Type | Status |
 |---|---|---|
-| Whisper `openai/whisper-small` (pinned) | Pretrained speech-to-text, local | Implemented; tested on synthetic English audio only |
-| Whisper Medium | Same, larger | Experimental: compared once; optional, not the default (`start-demo.ps1 -Speech medium`) |
+| Whisper `openai/whisper-medium` (pinned) | Pretrained speech-to-text, local | Default; tested on synthetic English audio only |
+| Whisper Small | Same, smaller | Fallback, used only when chosen explicitly |
 | IndicTrans2 `ai4bharat/indictrans2-indic-en-dist-200M` (pinned) | Pretrained translation, local; Hindi/Urdu/Dogri to English | Implemented; tested on a few synthetic sentences; quality unreviewed |
 | Department model | TF-IDF + Logistic Regression | Experimental suggestion; staff confirm |
 | Priority model | TF-IDF + Logistic Regression | Experimental, **shadow only**; never changes the saved priority |
@@ -24,9 +24,9 @@ Whisper and IndicTrans2 are neural models that produce a transcript or a transla
 
 | Run | Passed | Failed | Skipped |
 |---|---:|---:|---:|
-| Backend tests, normal | 1,232 | 0 | 10 |
-| Backend tests, ML forced on (ML test file excluded) | 1,179 | 0 | 10 |
-| `test_speech.py`, `test_dogri.py`, `test_language_pipeline.py`, real models enabled | 87 | 0 | not recorded |
+| Backend tests, normal | 1,236 | 0 | 10 |
+| Backend tests, ML forced on (ML test file excluded; run before the Medium change) | 1,179 | 0 | 10 |
+| `test_speech.py`, `test_dogri.py`, `test_language_pipeline.py`, real models enabled (re-run with Whisper Medium) | 87 | 0 | not recorded |
 
 Durations were not recorded for this report. In the normal run, speech and translation are mostly replaced by stand-ins.
 
@@ -46,6 +46,8 @@ Hindi and Urdu **speech** has not been tested.
 ### Browser tests
 
 294 of 294 checks passed in 16 suites (headless Edge, throwaway database), including real translation (suite 11), voice with synthetic English audio (05), ML advice (17), emergency notice (18) and mobile layout (19, simulated screen sizes). Suite 15 was **not run** (needs the original database container). `run-all.mjs` was not run as one command.
+
+Suite 18 tested the static emergency banner. The banner and that suite were removed on 3 December 2026, after this run.
 
 ## 3. Emergency rule checks
 
@@ -78,16 +80,40 @@ A missing flag must not be read as "safe".
 
 ## 4. Whisper Small and Medium comparison
 
-Development session of 2 December 2026; **the harness and outputs are not stored in the repository and it was not re-run.** 210 clips per model: 14 invented English sentences, 5 computer-generated voices, three noise levels, GPU.
+3 December 2026. 144 computer-generated recordings (16 made-up English sentences, 3 Windows voices,
+3 speaking speeds), each also tested with added noise, lowered volume or added silence. **These are
+synthetic voices, not patients.** Hindi, Urdu and Dogri speech were **not measured** (no test audio).
+Scripts: `backend/tools/make_synthetic_speech.ps1` and `backend/tools/evaluate_speech.py`; full
+transcripts: `docs/evaluation/speech_synthetic_en_2026-12-03.json`.
 
-| Measure | Small | Medium |
-|---|---:|---:|
-| Word errors, all clips | 6.8% | 2.8% |
-| Word errors, heavy noise | 16.8% | 6.2% |
-| Symptoms kept (of 285) | 244 | 269 |
-| Typical time per short clip (GPU) | 0.28 s | 0.47 s |
+| Added condition (144 clips each) | Word errors, Small / Medium | Medicine names kept (of 54), Small / Medium |
+| --- | --- | --- |
+| Clean | 0% / 0% | 54 / 54 |
+| Quiet | 0% / 0% | 54 / 54 |
+| 3 s silence before and after | 0.2% / 0.2% | 52 / 52 |
+| Moderate noise (10 dB) | 3.9% / 1.2% | 43 / 49 |
+| Heavy noise (0 dB) | 44.0% / 10.3% | 22 / 35 |
 
-On CPU, Medium was about three times slower. Both produced junk text on silence or noise. This says nothing about real voices or about Hindi, Urdu or Dogri speech.
+| Over all 720 clips | Small | Medium |
+| --- | --- | --- |
+| Word error rate | 9.6% | 2.3% |
+| Character error rate | 7.0% | 1.5% |
+| Symptoms kept | 430 of 450 | 444 of 450 |
+| Negation word kept | 269 of 270 | 270 of 270 |
+| Numbers kept | 348 of 360 | 346 of 360 |
+| Medicine names kept | 225 of 270 | 244 of 270 |
+| Typical time per short clip (GPU) | 0.27 s | 0.50 s |
+| Peak GPU memory (speech model only) | 0.9 GB | 2.5 GB |
+
+- On clean speech the two models did equally well. Medium's advantage appeared **only with added noise**.
+- Numbers were not better with Medium (two fewer kept than Small).
+- In heavy noise **both models produced wrong, fluent-looking sentences**, including wrong medicine
+  names. The patient's review of the transcript remains necessary.
+- On noise with no speech both still returned text. On pure silence Small returned a word and Medium
+  returned only punctuation, which the application rejects as "no speech".
+- A 45-second recording was transcribed without errors by both.
+- Decoding settings were not changed: an earlier trial of beam search, temperature fallback and a
+  no-speech threshold showed no gain.
 
 ## 5. TF-IDF + Logistic Regression
 

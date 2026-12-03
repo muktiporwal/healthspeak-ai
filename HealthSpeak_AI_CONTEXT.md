@@ -366,6 +366,9 @@ already installed, tested, or validated.
 
 ### Speech recognition candidate
 
+> Update, 3 December 2026: the application now uses `openai/whisper-medium`. The
+> text below is the original planning note.
+
 -   Hugging Face model: `openai/whisper-small`
 -   Model page: `https://huggingface.co/openai/whisper-small`
 -   Use the multilingual model, not `whisper-small.en`, because Hindi

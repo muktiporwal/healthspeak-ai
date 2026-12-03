@@ -4,6 +4,7 @@ Run from the backend/ folder:  uvicorn app.main:app --reload --port 8000
 """
 
 import logging
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -12,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
+from app.ai.model_loader import startup_report
 from app.core.config import get_settings
 from app.core.hardening import (
     SecurityMiddleware,
@@ -38,7 +40,25 @@ check_production(settings)  # refuses to start with development placeholders in 
 install_log_filter()  # access logs never contain query strings (search terms may be names)
 
 _prod = not settings.is_development  # anything but an explicit APP_ENV=development
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    """Say at start-up which speech model and device will be used (shown in the server window)."""
+    log = logging.getLogger("uvicorn.error")
+    try:
+        info, warnings = startup_report()
+        for line in info:
+            log.info(line)
+        for line in warnings:
+            log.warning(line)
+    except Exception as exc:  # noqa: BLE001 - diagnostics must never stop the API
+        log.warning("Speech diagnostics failed (%s)", type(exc).__name__)
+    yield
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title=settings.app_name,
     version=settings.app_version,
     # Interactive API docs are for development only.

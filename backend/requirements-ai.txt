@@ -2,10 +2,15 @@
 # The rest of the backend works without these packages; voice transcription and
 # automatic translation then report "unavailable" and staff can translate by hand.
 #
-# Install (from backend\, CPU build of PyTorch, ~200 MB download):
+# NVIDIA GPU (recommended: speech uses Whisper Medium). From backend\, install this file, then
+# replace PyTorch with the CUDA build used on the development PC (several GB):
+#   ..\.venv\Scripts\python.exe -m pip install -r requirements-ai.txt
+#   ..\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132
+#
+# No NVIDIA GPU (CPU build, ~200 MB download; Medium is slow on a CPU):
 #   ..\.venv\Scripts\python.exe -m pip install -r requirements-ai.txt --extra-index-url https://download.pytorch.org/whl/cpu
 #
-# NVIDIA GPU instead (much larger download, ~2.5 GB): see backend/README.md.
+# Check afterwards: ..\.venv\Scripts\python.exe -m app.ai.preflight
 # Model weights are downloaded separately: python -m app.ai.download_models
 
 torch>=2.4

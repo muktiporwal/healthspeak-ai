@@ -18,14 +18,7 @@ English source: "What you described may be an emergency for the person affected.
 Please check: the meaning matches; it does not suggest the patient is the one affected; the instruction to call is
 unambiguous and the tone is right.
 
-## 2. Emergency banner: English only, needs a translation (`src/components/EmergencyNotice.jsx`)
-
-- "Emergency: call 112"
-- "Contact emergency services directly. Do not wait for HealthSpeak AI: staff see this chat only after you send it."
-
-No Hindi, Urdu or Dogri version exists. None should be added without a reviewer.
-
-## 3. Words the rules look for (never shown to patients, but they decide what is escalated)
+## 2. Words the rules look for (never shown to patients, but they decide what is escalated)
 
 | Where | What | Status |
 | --- | --- | --- |

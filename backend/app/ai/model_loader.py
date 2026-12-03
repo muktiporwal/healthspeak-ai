@@ -42,12 +42,15 @@ class SlotStatus:
     detail: str | None
     loaded_at: datetime | None
     load_seconds: float | None
+    revision: str | None = None
 
 
 class ModelSlot:
-    def __init__(self, name: str, model_id: Callable[[], str], factory: Callable[[], Any]):
+    def __init__(self, name: str, model_id: Callable[[], str], factory: Callable[[], Any],
+                 revision: Callable[[], str] | None = None):
         self.name = name
         self._model_id = model_id
+        self._revision = revision
         self._factory = factory
         self._lock = threading.Lock()
         self._engine: Any = None
@@ -88,10 +91,12 @@ class ModelSlot:
             return engine
 
     def status(self) -> SlotStatus:
+        # Once loaded, report what the engine really holds, not what the settings say now.
         return SlotStatus(
-            name=self.name, model_id=self._model_id(), state=self._state,
-            device=getattr(self._engine, "device", None), detail=self._detail,
+            name=self.name, model_id=getattr(self._engine, "model_id", None) or self._model_id(),
+            state=self._state, device=getattr(self._engine, "device", None), detail=self._detail,
             loaded_at=self._loaded_at, load_seconds=self._load_seconds,
+            revision=getattr(self._engine, "revision", None) or (self._revision() if self._revision else None),
         )
 
     # --- used by tests ---
@@ -136,8 +141,61 @@ def _make_translator():
     return IndicTransEngine(_settings())
 
 
-asr_slot = ModelSlot("Speech recognition", lambda: _settings().asr_model_id, _make_asr)
-translation_slot = ModelSlot("Translation", lambda: _settings().translation_model_id, _make_translator)
+asr_slot = ModelSlot("Speech recognition", lambda: _settings().asr_model_id, _make_asr,
+                     lambda: _settings().asr_model_revision)
+translation_slot = ModelSlot("Translation", lambda: _settings().translation_model_id, _make_translator,
+                             lambda: _settings().translation_model_revision)
+
+
+def gpu_info() -> dict:
+    """What PyTorch can actually use on this computer. Hardware facts only."""
+    try:
+        import torch
+    except ImportError:
+        return {"torch": None, "cuda_available": False, "gpu_name": None, "gpu_memory_gb": None}
+    ok = torch.cuda.is_available()
+    return {
+        "torch": torch.__version__, "cuda_available": ok,
+        "gpu_name": torch.cuda.get_device_name(0) if ok else None,
+        "gpu_memory_gb": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 1) if ok else None,
+    }
+
+
+def model_files_present(model_id: str, revision: str) -> bool:
+    """True when the pinned weights are already in the local model cache (nothing is downloaded)."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return False
+    return isinstance(try_to_load_from_cache(model_id, "model.safetensors", revision=revision), str)
+
+
+def startup_report() -> tuple[list[str], list[str]]:
+    """(information lines, warning lines) about speech recognition. No patient data, no secrets."""
+    s = _settings()
+    if not s.ai_enabled:
+        return ["Speech recognition: switched off (AI_ENABLED=false)."], []
+    gpu = gpu_info()
+    device = resolve_device(s.ai_device)
+    present = model_files_present(s.asr_model_id, s.asr_model_revision)
+    info = [
+        f"Speech model: {s.asr_model_id} revision {s.asr_model_revision}",
+        f"Device: {device} (AI_DEVICE={s.ai_device}); PyTorch {gpu['torch']}; "
+        f"CUDA available: {'yes' if gpu['cuda_available'] else 'no'}"
+        + (f" ({gpu['gpu_name']}, {gpu['gpu_memory_gb']} GB)" if gpu["cuda_available"] else ""),
+        f"Model files on this computer: {'yes' if present else 'no'}",
+    ]
+    warnings = []
+    if gpu["torch"] is None:
+        warnings.append("PyTorch is not installed: voice transcription is unavailable.")
+    elif device == "cuda" and not gpu["cuda_available"]:
+        warnings.append("AI_DEVICE=cuda but no usable NVIDIA GPU: voice transcription will fail.")
+    elif device == "cpu" and "medium" in s.asr_model_id:
+        warnings.append("Whisper Medium on the CPU is slow (about 15 s for a 6 s recording on the "
+                        "development PC). The model is NOT switched to a smaller one.")
+    if not present:
+        warnings.append(f"Files for {s.asr_model_id} are missing. Run: python -m app.ai.download_models")
+    return info, warnings
 
 
 def missing_packages_message() -> str:

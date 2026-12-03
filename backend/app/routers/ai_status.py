@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.ai import audio
-from app.ai.model_loader import EngineUnavailable, asr_slot, translation_slot
+from app.ai.model_loader import EngineUnavailable, asr_slot, gpu_info, translation_slot
 from app.core.config import get_settings
 from app.core.enums import Role
 from app.core.permissions import require_roles
@@ -23,6 +23,14 @@ class ModelStatusOut(BaseModel):
     detail: str | None
     loaded_at: datetime | None
     load_seconds: float | None
+    revision: str | None = None
+
+
+class GpuOut(BaseModel):
+    torch: str | None
+    cuda_available: bool
+    gpu_name: str | None
+    gpu_memory_gb: float | None
 
 
 TRIAGE_USE = {
@@ -45,6 +53,8 @@ class AiStatusOut(BaseModel):
     ai_enabled: bool
     ffmpeg_available: bool
     audio_retention: bool
+    ai_device: str  # the configured setting: auto | cpu | cuda
+    gpu: GpuOut
     models: list[ModelStatusOut]
     triage_models: list[TriageModelOut]
 
@@ -64,6 +74,7 @@ def ai_status(load: bool = False) -> AiStatusOut:
     return AiStatusOut(
         ai_enabled=s.ai_enabled, ffmpeg_available=audio.ffmpeg_available(s),
         audio_retention=s.audio_keep_after_processing,
+        ai_device=s.ai_device, gpu=GpuOut(**gpu_info()),
         models=[ModelStatusOut(**vars(slot.status())) for slot in (asr_slot, translation_slot)],
         triage_models=[TriageModelOut(name=m.name, state=m.state, detail=m.detail,
                                       threshold=m.threshold if m.state == "ready" else None, info=m.info,

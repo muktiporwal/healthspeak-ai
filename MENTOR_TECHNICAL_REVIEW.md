@@ -61,7 +61,7 @@ PostgreSQL 17 (Docker, bound to 127.0.0.1)
 | `src/pages/` | `patient/` (profile, history, visit status, phone, suggestion card), `staff/` (insights, queue, visit workspace), `doctor/`, `admin/`, `auth/` (forgot password) |
 | `src/services/` | API client modules; the login token is kept in `sessionStorage` |
 | `src/i18n/` | English, Hindi, Urdu (right-to-left), Dogri (hidden unless `VITE_ENABLE_DOGRI=true`) |
-| `src/components/` | Shared UI, language switcher, static emergency notice |
+| `src/components/` | Shared UI, language switcher |
 
 ### 2.2 Backend
 
@@ -141,23 +141,47 @@ Browser recording -> upload -> content-based file check -> ffmpeg decode
 
 | Item | Detail |
 | --- | --- |
-| Default model | `openai/whisper-small`, pinned revision |
-| Whisper Medium | Downloaded locally. Optional: used only when selected, for example with `start-demo.ps1 -Speech medium`. It is not the application default |
+| Default model | `openai/whisper-medium`, pinned revision, on an NVIDIA GPU |
+| Whisper Small | Fallback for low-resource computers, used only when chosen explicitly (`start-demo.ps1 -Speech small`). The application never switches by itself |
 | Language handling | The patient's selected language is passed to Whisper, to avoid Hindi/Urdu confusion |
 | Dogri | Whisper has no Dogri setting; the Hindi setting is used and the app says so. An optional "suggested, not verified" respelling can be accepted or rejected |
 | Limits | 10 MB, 120 seconds; webm, ogg, wav, mp3, m4a |
 | Storage | Raw audio deleted after transcription by default; transcript, model id, duration and an audio hash are kept |
 
-**Small against Medium** (development session of 2 December 2026; **not stored in the repository and not re-run since**). 210 clips per model: 14 invented English sentences, 5 computer-generated voices, three noise levels, on the GPU.
+**Small against Medium** 3 December 2026. 144 computer-generated recordings (16 made-up English sentences, 3 Windows voices,
+3 speaking speeds), each also tested with added noise, lowered volume or added silence. **These are
+synthetic voices, not patients.** Hindi, Urdu and Dogri speech were **not measured** (no test audio).
+Scripts: `backend/tools/make_synthetic_speech.ps1` and `backend/tools/evaluate_speech.py`; full
+transcripts: `docs/evaluation/speech_synthetic_en_2026-12-03.json`.
 
-| Measure | Small | Medium |
+| Added condition (144 clips each) | Word errors, Small / Medium | Medicine names kept (of 54), Small / Medium |
 | --- | --- | --- |
-| Word errors, all clips | 6.8% | 2.8% |
-| Word errors, heavy noise | 16.8% | 6.2% |
-| Symptoms kept | 244 of 285 | 269 of 285 |
-| Typical time per short clip (GPU) | 0.28 s | 0.47 s |
+| Clean | 0% / 0% | 54 / 54 |
+| Quiet | 0% / 0% | 54 / 54 |
+| 3 s silence before and after | 0.2% / 0.2% | 52 / 52 |
+| Moderate noise (10 dB) | 3.9% / 1.2% | 43 / 49 |
+| Heavy noise (0 dB) | 44.0% / 10.3% | 22 / 35 |
 
-On CPU, Medium was about three times slower than Small. Both produced junk text on silence or noise. **This says nothing about real voices, Hindi, Urdu or Dogri speech, which have not been measured.**
+| Over all 720 clips | Small | Medium |
+| --- | --- | --- |
+| Word error rate | 9.6% | 2.3% |
+| Character error rate | 7.0% | 1.5% |
+| Symptoms kept | 430 of 450 | 444 of 450 |
+| Negation word kept | 269 of 270 | 270 of 270 |
+| Numbers kept | 348 of 360 | 346 of 360 |
+| Medicine names kept | 225 of 270 | 244 of 270 |
+| Typical time per short clip (GPU) | 0.27 s | 0.50 s |
+| Peak GPU memory (speech model only) | 0.9 GB | 2.5 GB |
+
+- On clean speech the two models did equally well. Medium's advantage appeared **only with added noise**.
+- Numbers were not better with Medium (two fewer kept than Small).
+- In heavy noise **both models produced wrong, fluent-looking sentences**, including wrong medicine
+  names. The patient's review of the transcript remains necessary.
+- On noise with no speech both still returned text. On pure silence Small returned a word and Medium
+  returned only punctuation, which the application rejects as "no speech".
+- A 45-second recording was transcribed without errors by both.
+- Decoding settings were not changed: an earlier trial of beam search, temperature fallback and a
+  no-speech threshold showed no gain.
 
 ## 6. Translation pipeline (IndicTrans2)
 
@@ -232,7 +256,6 @@ department suggestion -> ML advice added to the analysis -> staff view
 
 | Layer | What it does |
 | --- | --- |
-| Static emergency notice | "Emergency: call 112" on chat, voice, review dialog, login and sign-up. Needs no server. **English only** |
 | Symptom extraction | Finds symptoms and marks each current, uncertain, denied, historical or about another person |
 | Urgency rules | Red flags (chest pain, breathing difficulty, fainting) and hospital "attention" phrases |
 | Risk rules (provisional) | Self-harm, overdose or poisoning, stroke-like signs, severe bleeding, another person's emergency |
@@ -294,14 +317,14 @@ These results are from the current code; they were not re-run to write this docu
 
 | Run | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
-| Normal | 1,232 | 0 | 10 |
-| With ML forced on (excluding the ML test file) | 1,179 | 0 | 10 |
+| Normal | 1,236 | 0 | 10 |
+| With ML forced on (excluding the ML test file; run before the Medium change) | 1,179 | 0 | 10 |
 
 Speech and translation are mostly replaced by stand-ins here.
 
 ### 9.2 Real local-model tests
 
-`test_speech.py`, `test_dogri.py`, `test_language_pipeline.py` with real models enabled: **87 passed, 0 failed** (only 10 of these load a real model; the rest of those files use stand-ins). The language pipeline runs a small set of synthetic English, Hindi and Urdu sentences through chat, translation, rules and staff view. The Hindi and Urdu sentences are **unreviewed**. In that pipeline Dogri outcomes are reported, not asserted; five other tests check key words in real Dogri translations.
+`test_speech.py`, `test_dogri.py`, `test_language_pipeline.py` with real models enabled (re-run with Whisper Medium): **87 passed, 0 failed** (only 10 of these load a real model; the rest of those files use stand-ins). The language pipeline runs a small set of synthetic English, Hindi and Urdu sentences through chat, translation, rules and staff view. The Hindi and Urdu sentences are **unreviewed**. In that pipeline Dogri outcomes are reported, not asserted; five other tests check key words in real Dogri translations.
 
 ### 9.3 Browser tests (headless Edge, throwaway database)
 
@@ -317,6 +340,8 @@ Speech and translation are mostly replaced by stand-ins here.
 | 08 languages and kiosk | 24 | 17 ML advice | 9 |
 | 09 symptoms and history | 12 | 18 emergency notice | 17 |
 | 10 script hint | 11 | 19 mobile layout | 50 |
+
+Suite 18 tested the static emergency banner. The banner and that suite were removed on 3 December 2026, after this run.
 
 **Not run:** suite 15 (doctor roles, demo OTP) needs the original database container. The combined runner `run-all.mjs` was not run as a whole.
 
@@ -337,7 +362,7 @@ No testing with real patients, real clinicians, real recordings, real phones, sc
 - Departments and routing rules management, user management.
 - Kiosk registration, heartbeat and idle logout; system health.
 - English, Hindi and Urdu interface, including right-to-left Urdu.
-- Static emergency notice and mobile layout fixes (360 px, 375 px, desktop, simulated).
+- Mobile layout fixes (360 px, 375 px, desktop, simulated).
 - Experimental ML advice with hash-checked model loading.
 
 ## 11. Partially completed
@@ -347,10 +372,10 @@ No testing with real patients, real clinicians, real recordings, real phones, sc
 | Emergency detection | Provisional rules with known misses; no clinical review |
 | Hindi and Urdu | Machine translation and word lists not reviewed; speech accuracy unmeasured; UI strings need native review |
 | Dogri | Experimental and hidden by default; no reviewed wording; consent shown in Hindi |
-| Emergency notice | English only |
+| Emergency banner | Removed on 3 December 2026; advice only in chat safety replies |
 | Department ML | Works, but synthetic data and weak accuracy |
 | Priority ML | Shadow only; no evaluation on real cases |
-| Whisper Medium | Compared on synthetic English only; not the default |
+| Whisper Medium | Default; accuracy measured on synthetic English voices only |
 | SMS | Twilio code untested; notifications are in-app only |
 | Consent | Wording is a **draft**, awaiting legal, privacy and clinical approval |
 | Deployment | One development PC; public hosting not verified |
@@ -361,7 +386,7 @@ No testing with real patients, real clinicians, real recordings, real phones, sc
 - Staff view of unsubmitted chats or live alerts (**deliberately not built**: needs hospital approval and new consent wording).
 - Field-level encryption of health data (discussed, paused; nothing built).
 - A large language model such as Gemma (an earlier idea; not implemented or downloaded). **Any older project document that describes it is out of date.**
-- Reviewed translations of the emergency notice and safety messages.
+- Reviewed translations of the safety messages.
 - Real SMS or messaging notifications.
 - Production hosting, backups, monitoring.
 
@@ -409,7 +434,7 @@ No testing with real patients, real clinicians, real recordings, real phones, sc
 | 0. Now | Review the presentation branch before merging it; run suite 15 safely | Team review |
 | 1. Safety ownership | Hospital definition of "urgent"; clinician review of rules; decide what happens to unsubmitted urgent chats | Mentor, clinician |
 | 2. Independent evaluation | Sentences written by people who have not seen the rules; measure misses and false alarms; include Hindi and Urdu | Volunteers, fluent speakers |
-| 3. Language review | Review safety messages, emergency notice, consent, UI strings (`backend/TRANSLATION_REVIEW.md`) | Fluent speakers |
+| 3. Language review | Review safety messages, consent, UI strings (`backend/TRANSLATION_REVIEW.md`) | Fluent speakers |
 | 4. Data | Ethics approval, then consented, de-identified, clinician-labelled data; retrain; evaluate on a separate set | Institution |
 | 5. Speech | Consented recordings in each language and accent; choose model and hardware | Participants, GPU |
 | 6. Deployment readiness | Managed database, HTTPS, encryption, retention, backups, security and privacy review | Institution |
@@ -438,7 +463,7 @@ No testing with real patients, real clinicians, real recordings, real phones, sc
 **Languages and speech**
 
 11. Who can review Hindi, Urdu and Dogri? Should Dogri stay in scope?
-12. Is Whisper Medium on a GPU acceptable for the demonstration?
+12. Medium needs a GPU for acceptable speed. Is that acceptable for a hospital setting?
 
 **Privacy and academic**
 

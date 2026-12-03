@@ -77,12 +77,17 @@ Windows package**, so choose one of these first:
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-ai.txt
 ```
 
-This installs the CPU build of PyTorch. Optional, for an NVIDIA GPU (large
-download; the build tag must suit your driver, see <https://pytorch.org>):
+This installs the CPU build of PyTorch. **On a laptop with an NVIDIA GPU**
+(check with `nvidia-smi`), replace it with the CUDA build, because speech uses
+Whisper Medium (several GB; update the NVIDIA driver first; other cards may need a
+different build, see <https://pytorch.org>):
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --force-reinstall torch --index-url https://download.pytorch.org/whl/cu126
+.\.venv\Scripts\python.exe -m pip install --force-reinstall --no-deps torch==2.15.0 --index-url https://download.pytorch.org/whl/cu132
 ```
+
+Without an NVIDIA GPU keep the CPU build; Medium then takes about 15 s or more per
+short recording, and you must say `-Device cpu` when starting.
 
 ## 5. Create the tables, demo accounts and ML models
 
@@ -103,9 +108,9 @@ Model files are **not** in the repository.
 
 | Model | Needed? | Approximate size |
 |---|---|---:|
-| `openai/whisper-small` | Required for voice | 0.9 GB |
+| `openai/whisper-medium` | Required for voice | 2.9 GB |
 | `ai4bharat/indictrans2-indic-en-dist-200M` | Required for Hindi / Urdu / Dogri translation | 0.9 GB |
-| `openai/whisper-medium` | Optional | 2.9 GB |
+| `openai/whisper-small` | Optional fallback | 0.9 GB |
 
 Without these the app still runs for typed English.
 
@@ -121,12 +126,12 @@ cd backend
 cd ..
 ```
 
-That downloads both required models. For the optional Medium model:
+That downloads both required models. Only if you also want the Small fallback:
 
 ```powershell
 cd backend
-$env:ASR_MODEL_ID = "openai/whisper-medium"
-$env:ASR_MODEL_REVISION = "abdf7c39ab9d0397620ccaea8974cc764cd0953e"
+$env:ASR_MODEL_ID = "openai/whisper-small"
+$env:ASR_MODEL_REVISION = "973afd24965f72e36ca33b3055d56a652f456b4d"
 ..\.venv\Scripts\python.exe -m app.ai.download_models
 Remove-Item env:ASR_MODEL_ID, env:ASR_MODEL_REVISION
 cd ..
@@ -136,9 +141,9 @@ cd ..
 these folders, with everything inside them, to the same place on the laptop:
 
 ```text
-%USERPROFILE%\.cache\huggingface\hub\models--openai--whisper-small
+%USERPROFILE%\.cache\huggingface\hub\models--openai--whisper-medium
 %USERPROFILE%\.cache\huggingface\hub\models--ai4bharat--indictrans2-indic-en-dist-200M
-%USERPROFILE%\.cache\huggingface\hub\models--openai--whisper-medium      (optional)
+%USERPROFILE%\.cache\huggingface\hub\models--openai--whisper-small       (optional)
 ```
 
 To keep models elsewhere, set the Windows environment variable `HF_HOME` (not in
@@ -151,10 +156,11 @@ npm.cmd ci
 powershell -ExecutionPolicy Bypass -File .\start-demo.ps1
 ```
 
-- Default: Whisper Small; uses an NVIDIA GPU if the GPU build of PyTorch is
-  installed, otherwise the CPU.
-- CPU fallback: `... -File .\start-demo.ps1 -Speech small -Device cpu`
-- Optional Medium: `... -File .\start-demo.ps1 -Speech medium` (much slower on a CPU).
+- Default: **Whisper Medium on the NVIDIA GPU**. The script first loads the model and
+  stops with the reason if there is no usable GPU or the files are missing.
+- No GPU: `... -File .\start-demo.ps1 -Device cpu` (Medium, slow).
+- Fallback, only on purpose: `... -File .\start-demo.ps1 -Speech small -Device cpu`
+- Check without starting: `... -File .\start-demo.ps1 -CheckOnly`
 
 | Service | Address |
 |---|---|

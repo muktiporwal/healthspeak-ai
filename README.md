@@ -25,7 +25,7 @@ it is acted on.
 |---|---|
 | Accounts, consent, four roles, intake, staff review, queue, appointments, notifications, admin, kiosks | Implemented, tested |
 | English / Hindi / Urdu interface (Urdu right-to-left) | Implemented, tested; Hindi/Urdu wording **not reviewed** by native speakers |
-| Static "Emergency: call 112" notice | Implemented, tested; **English only** |
+| Static emergency banner on screens | **Not included** (removed 3 December 2026); the "call 112" advice appears only in chat safety replies |
 | Whisper speech-to-text | Implemented; tested on synthetic English audio only. Hindi, Urdu and Dogri speech **not measured** |
 | IndicTrans2 translation to English | Implemented; tested on a few synthetic sentences. Quality **not reviewed** |
 | Rule-based symptom extraction, negation and emergency rules | Implemented, tested; **partial** coverage, no clinical review |
@@ -40,7 +40,7 @@ it is acted on.
 
 | Component | What it is | What it does | What it does not do |
 |---|---|---|---|
-| Whisper (`openai/whisper-small`, pinned, local) | Pretrained neural speech-to-text | Produces a transcript the patient checks and edits | Advise or reply. Has no Dogri setting (Hindi is used) |
+| Whisper (`openai/whisper-medium`, pinned, local) | Pretrained neural speech-to-text | Produces a transcript the patient checks and edits | Advise or reply. Has no Dogri setting (Hindi is used) |
 | IndicTrans2 (`ai4bharat/indictrans2-indic-en-dist-200M`, pinned, local) | Pretrained neural translation | Hindi, Urdu or Dogri **to English** | Advise or reply. Its output is not verified |
 | TF-IDF + Logistic Regression (two scikit-learn models) | Small classifiers trained on **synthetic** data | Experimental advice to staff | Diagnose, or set the saved priority |
 | Deterministic rules | Hand-written Python | Symptoms, negation, urgency, emergency guidance, department, follow-up questions | Understand wording nobody wrote a rule for |
@@ -50,8 +50,9 @@ replies are fixed templates chosen by rules, and no patient audio or text is sen
 cloud AI service. An AI coding assistant was used during development, including to
 write the synthetic ML dataset.
 
-Whisper Medium was also downloaded and compared; it is optional
-(`start-demo.ps1 -Speech medium`) and is not the default.
+Speech recognition uses **Whisper Medium**, meant to run on an NVIDIA GPU. Whisper Small
+is a low-resource fallback that must be chosen explicitly (`start-demo.ps1 -Speech small`);
+the application never switches model by itself.
 
 ### ML details
 
@@ -83,7 +84,7 @@ healthspeak-ai/
 │   ├── pages/           #   patient / staff / doctor / admin / auth screens
 │   ├── services/        #   API client modules
 │   ├── i18n/            #   en.json, hi.json, ur.json, doi.json
-│   └── components/      #   includes the static emergency notice
+│   └── components/      
 ├── backend/             # FastAPI app — see backend/README.md
 │   ├── app/             #   routers, services, schemas, database models, ai/ (rules, models), ml/
 │   ├── alembic/         #   database migrations
@@ -188,9 +189,9 @@ backend — run the other two as well.
 
 | Run | Result |
 |---|---|
-| Backend, normal | 1,232 passed, 0 failed, 10 skipped |
-| Backend, ML forced on (ML test file excluded) | 1,179 passed, 0 failed, 10 skipped |
-| Speech, Dogri and language-pipeline files with real models enabled | 87 passed, 0 failed (most of these still use stand-ins) |
+| Backend, normal | 1,236 passed, 0 failed, 10 skipped |
+| Backend, ML forced on (ML test file excluded; run before the Medium change) | 1,179 passed, 0 failed, 10 skipped |
+| Speech, Dogri and language-pipeline files with real models enabled (re-run with Whisper Medium) | 87 passed, 0 failed (most of these still use stand-ins) |
 | Browser, 16 suites on a throwaway database | 294 of 294 checks passed |
 | Fresh emergency sentences | **11 of 20 correct** |
 
@@ -208,7 +209,7 @@ behave as written, nothing more. Details: [MODEL_TEST_REPORT.md](MODEL_TEST_REPO
 - **No rule match does not mean "safe".** A real emergency can be saved as Normal.
 - **Nobody is alerted.** The app does not call anyone, alert staff in real time, or show
   staff a chat that has not been submitted.
-- The "Emergency: call 112" notice is **English only**.
+- There is **no always-visible emergency notice**; "call 112" appears only when the rules recognise a message.
 - Safety rules and wording have had **no clinical review**. Hindi, Urdu and Dogri
   safety wording has had no fluent-speaker review
   ([backend/TRANSLATION_REVIEW.md](backend/TRANSLATION_REVIEW.md)).
@@ -249,7 +250,7 @@ See also [Safety limitations](#safety-limitations).
 - **Not a medical device.** No diagnosis or prescribing. The emergency guidance is provisional. Do not use for real patient care.
 - **Single-machine setup.** A clean install on a second machine has not been verified.
 - **Notifications are in-app only.** No SMS/email/WhatsApp notification delivery is connected.
-- Speech runs roughly in real time on CPU (≈35 s for a 44 s recording on the development PC with Whisper small); a GPU is recommended for busy use.
+- Whisper Medium needs an NVIDIA GPU for a responsive demo: a 6 s clip took about 0.7 s on an RTX 3070 and about 15 s on the same PC's CPU.
 
 ## Proposed next steps (not implemented)
 

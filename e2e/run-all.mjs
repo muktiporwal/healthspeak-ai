@@ -96,7 +96,6 @@ const suites = [
   ["12-chat-profile-otp.mjs"], // needs APP_ENV=development + SMS_PROVIDER=console (the local default)
   ["14-priority-evidence-guard.mjs"], // input guard, saved Urgent/Normal priority, per-field evidence labels
   ["13-dogri.mjs"], // Dogri: picker, chat, urgent symptoms, staff view (real translation if the model is installed)
-  ["18-emergency-notice.mjs"], // "call 112" stays on the intake screens, also with the backend blocked
   ["19-mobile-layout.mjs"], // 360px, 375px and desktop: notice size, header, composer, dialog
 ];
 

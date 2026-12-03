@@ -51,6 +51,10 @@ def transcribe_upload(db: Session, conv: Conversation, user: User, data: bytes,
         samples, seconds = audio.decode(stored.path, settings)
         rec.duration_seconds = seconds
         engine = asr_slot.get()
+        # Recorded before transcribing, so a failed attempt also says which model and device handled it.
+        rec.model_id = getattr(engine, "model_id", None)
+        rec.model_revision = getattr(engine, "revision", None)
+        rec.device = getattr(engine, "device", None)
         result = engine.transcribe(samples, language)
     except audio.AudioRejected as exc:
         rec.error_code = exc.code

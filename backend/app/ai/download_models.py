@@ -1,7 +1,7 @@
 """Download the local AI models (run once per computer).
 
 From backend\\:
-    ..\\.venv\\Scripts\\python.exe -m app.ai.download_models            # speech recognition (~1 GB)
+    ..\\.venv\\Scripts\\python.exe -m app.ai.download_models            # speech recognition (Medium, ~3 GB)
     ..\\.venv\\Scripts\\python.exe -m app.ai.download_models --translation   # translation (gated, see below)
 
 Files go to the Hugging Face cache (by default %USERPROFILE%\\.cache\\huggingface),

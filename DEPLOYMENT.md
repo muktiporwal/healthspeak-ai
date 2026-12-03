@@ -217,7 +217,7 @@ Requirements measured on this project:
 | Need | Value |
 |---|---|
 | RAM | about 2.1 GB used with both models loaded — plan for **at least 4 GB, preferably 8 GB** |
-| Disk | models ~1.8 GB (Whisper-small 927 MB, IndicTrans2-200M 879 MB) + PyTorch + database — **20 GB persistent** |
+| Disk | the default speech model is now Whisper Medium (2.9 GB); the figures here were measured with Small: models ~1.8 GB (Whisper-small 927 MB, IndicTrans2-200M 879 MB) + PyTorch + database — **20 GB persistent** |
 | CPU | Whisper-small took 5–6.6 s for 6–7.5 s of audio on an 8-core desktop CPU; on a 2-vCPU server expect several times slower (**not measured**), so prefer 4+ vCPUs |
 | GPU | not required |
 | Other | `ffmpeg` installed; HTTPS; persistent disk for PostgreSQL; the gated IndicTrans2 model needs a Hugging Face token **once** to download |
