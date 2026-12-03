@@ -1,7 +1,7 @@
 # HealthSpeak AI: Technical Review
 
 **Prepared for:** mentor technical review
-**State described:** the development working copy on 3 December 2026 (last commit `80570ec`, plus uncommitted work)
+**State described:** 3 December 2026, branch `presentation/healthspeak-demo-2026-12-04`
 **Status:** student prototype. **Not a medical device. Not clinically validated. Not for real patient data.**
 
 How to read the labels used here:
@@ -21,7 +21,7 @@ How to read the labels used here:
 - Chat replies are **fixed templates chosen by rules**. The application has **no large language model or chatbot-style generative AI**, and calls no external AI service. Whisper and IndicTrans2 are neural models that produce a transcript or a translation; they do not write advice or replies.
 - Urgency is decided by **deterministic rules**. Two small TF-IDF + Logistic Regression models give **experimental** advice to staff. They were trained only on **synthetic** data.
 - The biggest open problem is **emergency detection**: on freshly written sentences the rules still miss many (11 of 20 correct in the latest check).
-- The safety, ML and mobile work is **not committed yet**.
+- The safety, ML and mobile work is on a presentation branch and is **not merged into `main`**.
 
 ## 1. Project overview and objectives
 
@@ -371,7 +371,7 @@ No testing with real patients, real clinicians, real recordings, real phones, sc
 | --- | --- | --- |
 | 1 | Emergency rules miss many phrasings (section 8.4) | **High**: a real emergency could be saved as Normal |
 | 2 | Staff see nothing until the patient submits | **High**: an urgent chat can sit unseen |
-| 3 | All safety, ML and mobile work is uncommitted, in one working copy | **High**: could be lost |
+| 3 | The safety, ML and mobile work is on a presentation branch, not yet merged or reviewed by a second person | Medium: `main` is behind |
 | 4 | ML trained and tested on one author's synthetic text | High if anyone trusts the numbers |
 | 5 | Hindi/Urdu/Dogri quality unverified | High for those patients |
 | 6 | No real-voice or noisy-clinic speech testing | Medium to high |
@@ -406,7 +406,7 @@ No testing with real patients, real clinicians, real recordings, real phones, sc
 
 | Step | Work | Needs |
 | --- | --- | --- |
-| 0. Now | Review and commit the work on a branch; run suite 15 safely | Owner approval |
+| 0. Now | Review the presentation branch before merging it; run suite 15 safely | Team review |
 | 1. Safety ownership | Hospital definition of "urgent"; clinician review of rules; decide what happens to unsubmitted urgent chats | Mentor, clinician |
 | 2. Independent evaluation | Sentences written by people who have not seen the rules; measure misses and false alarms; include Hindi and Urdu | Volunteers, fluent speakers |
 | 3. Language review | Review safety messages, emergency notice, consent, UI strings (`backend/TRANSLATION_REVIEW.md`) | Fluent speakers |

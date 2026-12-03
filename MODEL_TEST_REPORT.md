@@ -1,7 +1,7 @@
 # Model Test Report — HealthSpeak AI
 
 **Status:** student prototype. **Not clinically validated. Not a medical device.**
-**Results recorded:** 3 December 2026, on the development working copy (last commit `80570ec` plus uncommitted work). The Whisper size comparison is from 2 December 2026.
+**Results recorded:** 3 December 2026, on the code now on branch `presentation/healthspeak-demo-2026-12-04`. The Whisper size comparison is from 2 December 2026.
 **Data:** synthetic only. No real patients, recordings or health records.
 
 Every number below describes the listed examples only. None of it is evidence of clinical accuracy or safety.

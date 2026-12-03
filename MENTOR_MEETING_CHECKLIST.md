@@ -8,7 +8,7 @@
 - [ ] ML data is **synthetic**, written by an AI coding assistant. The scores are not clinical accuracy.
 - [ ] The emergency rules still miss a lot: **11 of 20** on the latest fresh sentences (same author, not independent).
 - [ ] Tests: 1,232 backend passed (10 skipped), 87 in the real-model files (only 10 of them load a real model), 294/294 browser checks; suite 15 not run.
-- [ ] The latest safety, ML and mobile work is **not committed yet**.
+- [ ] The latest work is on branch `presentation/healthspeak-demo-2026-12-04`, **not merged into `main`**.
 
 ## Questions to ask, most important first
 
@@ -25,13 +25,13 @@
 
 ## Ask for approval
 
-- [ ] Commit the current work on a branch.
+- [ ] Merging the presentation branch into `main` after review.
 - [ ] The shorter emergency notice wording: "Contact emergency services directly. Do not wait for HealthSpeak AI: staff see this chat only after you send it."
 
 ## Before the meeting
 
 - [ ] Rehearse the demo with **made-up** sentences only; make one voice recording first, since the first one loads the model.
-- [ ] Check that the demo script and database start (not re-verified after the latest code changes).
+- [ ] On the demo laptop, follow `LAPTOP_SETUP.md` and run `start-demo.ps1` (not yet tried on the laptop itself).
 - [ ] Check that older PDFs or slides do not still describe a Gemma-based design.
 - [ ] Be ready to show one case that works **and** one the rules miss.
 
