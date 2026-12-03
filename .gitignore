@@ -22,3 +22,21 @@ graphify-out/
 
 .claude/settings.json
 .vercel
+
+# Locally trained model files (rebuild: python -m app.ml.train)
+backend/app/ml/artifacts/
+
+# Never commit: other virtual environments, databases and dumps, logs, keys, model weights
+venv/
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql
+*.log
+*.pem
+*.key
+*.safetensors
+*.pt
+*.joblib
+*.whl

@@ -110,7 +110,8 @@ Use **PowerShell**, starting in the repository root
 
 With the API running, open in a browser:
 
-- <http://127.0.0.1:8000/api/health> → `{"status":"ok",...}`
+- <http://127.0.0.1:8000/api/health> → `{"status":"ok","database":"connected",...}` (503 and
+  `"degraded"` if the database cannot be reached)
 - <http://127.0.0.1:8000/api/health/db> → `{"status":"ok","database":"connected"}`
 - <http://127.0.0.1:8000/docs> → interactive API documentation
 
@@ -127,7 +128,7 @@ With the API running, open in a browser:
 
 | Method & path | Who | Purpose |
 |---|---|---|
-| `GET /api/health`, `GET /api/health/db` | anyone | API / database up? |
+| `GET /api/health`, `/api/health/db`, `/api/health/live` | anyone | usable (needs database) / database / process only |
 | `POST /api/auth/login` | anyone | `{identifier, password}` (email or phone) → token |
 | `POST /api/auth/logout` | logged in | Revokes the current token |
 | `GET /api/users/me` | logged in | Own profile |
@@ -174,8 +175,9 @@ administrators manage accounts, not clinical records.
 How login works: the server returns a random token valid for
 `SESSION_TTL_MINUTES` (8 hours by default). Send it as
 `Authorization: Bearer <token>`. The database stores only a SHA-256 hash of it,
-so logout and deactivating a user take effect immediately. After 5 wrong
-passwords an account is locked for 15 minutes. Every failure returns the same
+so logout and deactivating a user take effect immediately. After 10 wrong
+passwords an account is locked for 15 minutes (one address is refused after 5;
+see **Rate limits and lockout**). Every failure returns the same
 `401 Invalid credentials` so nobody can probe which accounts exist. Logins,
 logouts, failed attempts, preference changes and account creation are written
 to the `audit_events` table (never passwords or tokens).
@@ -242,9 +244,14 @@ synthetic sample was word-for-word correct.
 - Hindi and Urdu *speech* recognition quality — no Hindi/Urdu speech samples were
   available (only English voices are installed for synthetic audio). Test with
   synthetic or consented, non-identifying Hindi/Urdu recordings before relying on it.
-- Translation output — the gated model could not be downloaded without your
-  Hugging Face login, so the translation code path has only been tested with a
-  stand-in engine. Check medical vocabulary and Hindi/Urdu–English code-switching.
+- Translation quality. The real `indictrans2-indic-en-dist-200M` model has been
+  run locally, but only on a few synthetic sentences (results recorded
+  3 December 2026): the Hindi and Urdu cases of the language pipeline test
+  (16 sentences each, which check the Urgent/Normal outcome, not the wording of
+  the translation), five Dogri sentences checked for key words, and browser suite
+  11 (12 of 12 checks). The sentences were written for this project and have not
+  been reviewed by fluent speakers. This does not show that translations are
+  correct. Check medical vocabulary and Hindi/Urdu–English code-switching.
 
 **GPU (optional, faster):** this PC has an NVIDIA RTX 3070. Installing the CUDA
 build of PyTorch (~2.5 GB download) lets `AI_DEVICE=auto` use it:
@@ -309,9 +316,9 @@ terminologist and must not be guessed.
 **Department suggestion** ignores negated / past / other-person phrases (listed
 under `suggestion.excluded`), can return `out_of_scope` or `ambiguous`, lists
 `review_reasons`, and **never reports a confidence number** (rule weights are not
-probabilities). It is never final: staff choose the department. A trained model
-can be plugged in later through `DepartmentClassifier` /
-`register_classifier` once a reviewed, labelled dataset exists; none does today.
+probabilities). It is never final: staff choose the department. An experimental
+model can fill gaps the rules leave (next section); no reviewed, labelled dataset
+exists.
 Urgent escalation stays with the hospital's own workflow; "attention" phrases are
 only a visible flag.
 
@@ -343,6 +350,52 @@ changed by new ones.
 Limits: `limit` 1–50. Symptom changes are refused (409) once an intake is
 confirmed. Doctors and admins have no history access yet (doctor access should
 follow the queue-assignment rules).
+
+## Experimental triage models (TF-IDF + Logistic Regression)
+
+Two scikit-learn models in `app/ml`: **department** (the 12 existing codes) and
+**priority** (routine / urgent). **Trained on synthetic data written for this
+project. Not clinically validated.** See `app/ml/data/README.md`.
+
+```powershell
+python -m app.ml.train     # writes app/ml/artifacts (not in git); restart the API afterwards
+```
+
+* Runs when an intake is analysed, on the English text, offline. The result is
+  stored in `suggestion.ml` and shown to staff; patients do not see it.
+* Department: used only if the rules matched nothing or tied, and the model is
+  above its confidence threshold. It never replaces a rule match.
+* Priority: **experimental, shadow only. It never determines or changes the saved
+  priority**; it is stored and shown to staff as unused.
+  Emergency rules override it; low confidence, unfamiliar words, uncertain
+  evidence or failure give "staff review needed".
+* No trained files, `ML_ENABLED=false`, a damaged file or another scikit-learn
+  version: the application uses the rules as before. State: `GET /api/ai/status`.
+* `app/ml/artifacts/evaluation.json` holds the metrics of the last training run.
+* Model files are pickles: protect that folder like source code.
+* **Both models are experimental.** Emergency rules override them. Only
+  clinician-labelled data and an appropriate clinical review could support any
+  future clinical use.
+
+## Provisional self-harm, overdose and other-person emergency rule
+
+`app/ai/risk_rules.py` raises priority to Urgent for current, unclear or
+suspected self-harm and overdose statements. It is a **provisional engineering
+safeguard, not a hospital policy or a clinical assessment**. Its wording lists,
+including the Hindi, Urdu and Dogri ones, are unreviewed and will miss indirect
+statements. It also raises Urgent when someone else (child, parent, friend...)
+appears to have an emergency now, and says who; past events and family history are
+only noted. Other languages reach the English patterns through translation. **Hospital and clinical review is required before real use.**
+
+Stroke-like signs (face drooping or crooked, sudden unclear or jumbled speech) and
+severe bleeding are covered for anyone, including when who is affected is not
+stated; the chat then does not claim that the patient is the affected person. On
+unseen wording these rules have caught well under all of it each time they were
+checked (7 of 17, later 11 of 20, same author), so treat silence from them as
+meaning nothing. Hindi/Urdu wording awaiting review: `TRANSLATION_REVIEW.md`. **Not clinically validated.**
+
+The patient intake screens always show "call 112" (`src/components/EmergencyNotice.jsx`,
+static, English only until a reviewed translation exists).
 
 ## Queue, appointments, notifications, dashboards (Phase 7)
 
@@ -512,9 +565,15 @@ Dogri is a patient language next to English, Hindi and Urdu. It goes through the
   `skip_intake`, so they never become intake text, symptoms or a record (a chat with only off-topic messages
   cannot be submitted). Wording is in `dialogue_text.py` for en/hi/ur/doi (Urdu and Dogri are DRAFT).
   Limit: it recognises listed patterns only; unusual off-topic wording is treated as health (the safe default).
-  It does not detect self-harm statements (the existing emergency rules do not either).
+  The guard does not detect self-harm itself. That is done by the provisional deterministic rules in
+  `app/ai/risk_rules.py` (see "Provisional self-harm, overdose and other-person emergency rule"), and the guard
+  does not set aside a message in which they find a self-harm statement. Current, unclear or suspected statements
+  raise priority to Urgent; clearly denied or past ones and topic mentions are noted for staff only. The rules are
+  hand-written: they miss indirect or unlisted wording, can flag harmless text, their Hindi, Urdu and Dogri phrase
+  lists do not interpret negation, and they are **not clinically validated**. No match does not mean no risk.
 - **Priority** (`intake_records.priority`, migration `0013`): Urgent when the existing emergency rules fired
-  (`app/ai/urgency.py`: red-flag symptoms or hospital attention rules), otherwise Normal. The system can only
+  (`app/ai/urgency.py`: red-flag symptoms or hospital attention rules) or the provisional risk rules did
+  (`app/ai/risk_rules.py`), otherwise Normal. The system can only
   raise it; only staff can change it (`PATCH /api/intakes/{id}/priority`, reason required, kept as a revision and
   an audit event). The staff queue lists urgent first.
 - **Field evidence** (`app/services/evidence.py`): no percentages. Each symptom/field is labelled Exact match,
@@ -533,13 +592,30 @@ automatically). Tables there are emptied before every test, so your development
 data is never touched. The migration test briefly creates and deletes a scratch
 database `healthspeak_migration_test`.
 
-Tests never use the real AI models unless you opt in: by default the models are
-replaced with stand-ins (and "not installed" behaviour is tested too). To also
-run the real Whisper model on the synthetic recording in `tests/fixtures/`:
+**Stand-in tests (the default).** Tests never load the real Whisper or
+IndicTrans2 models unless you opt in: they are replaced with stand-ins (and "not
+installed" behaviour is tested too). Passing these says nothing about how well
+the real models recognise or translate speech.
+
+**Real-model tests (opt in).** These need the downloaded models:
 
 ```powershell
-$env:HEALTHSPEAK_AI_TESTS = "1"; ..\.venv\Scripts\python.exe -m pytest -k real_whisper
+$env:HEALTHSPEAK_AI_TESTS = "1"; ..\.venv\Scripts\python.exe -m pytest tests/test_speech.py tests/test_dogri.py tests/test_language_pipeline.py
 ```
+
+Recorded 3 December 2026: that command's three files had 87 passed, 0 failed,
+but **only 10 of the 87 load a real model**; the rest do not.
+
+| Real-model test | Cases | What it checks |
+|---|---:|---|
+| Whisper, synthetic English recording in `tests/fixtures/` | 1 | Three phrases appear in the transcript |
+| IndicTrans2, Dogri | 5 | Key words appear in the English output |
+| Language pipeline, English / Hindi / Urdu | 3 | Urgent/Normal outcome for 16 sentences per language |
+| Language pipeline, Dogri | 1 | Outcome is printed; urgency is not asserted |
+
+No Hindi, Urdu or Dogri speech is tested. The normal run recorded the same day:
+1,232 passed, 0 failed, 10 skipped. More detail and limits:
+[MODEL_TEST_REPORT.md](../MODEL_TEST_REPORT.md).
 
 ## Stopping the database
 

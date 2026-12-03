@@ -53,6 +53,7 @@ import Profile from "./pages/patient/Profile.jsx";
 import PastHistory from "./pages/patient/PastHistory.jsx";
 import ForgotPassword from "./pages/auth/ForgotPassword.jsx";
 import SuggestionCard from "./pages/patient/SuggestionCard.jsx";
+import EmergencyNotice from "./components/EmergencyNotice.jsx";
 import { isValidPhone, phoneInputProps } from "./utils/phone.js";
 import {
   openConversation,
@@ -80,6 +81,8 @@ import {
   HistoryPanel,
   PriorityChip,
   PriorityPanel,
+  SafetyPanel,
+  MlAdvice,
   StatusChip,
   SymptomsPanel,
 } from "./pages/staff/IntakeInsights.jsx";
@@ -898,6 +901,7 @@ export default function App() {
       )}
       {page === "voice" && (
         <div className="voice-screen">
+          <EmergencyNotice />
           <header>
             <Brand go={go} />
             <LanguageSwitcher onChange={changeUiLanguage} />
@@ -1002,6 +1006,7 @@ export default function App() {
       )}
       {page === "chat" && (
         <div className="chat-page">
+          <EmergencyNotice />
           <header>
         <Brand go={go}/>
         <div>
@@ -1249,6 +1254,7 @@ export default function App() {
       )}
       {modal === "endchat" && (
         <ModalBox title={t("chat.reviewTitle")} close={() => Modal("")}>
+          <EmergencyNotice sticky={false} />
           <p>{t("chat.reviewText")}</p>
           <ol className="review-list">
             {messages.filter((m) => m.by === "patient" && !m.skip).map((m, i) => (
@@ -1311,6 +1317,8 @@ function Auth({ children, go, onLanguage }) {
       </aside>
       <main className="auth-main">
         <LanguageSwitcher onChange={onLanguage} className="auth-lang" />
+        {/* an unsent chat message ends up here when the visitor must log in first */}
+        <EmergencyNotice sticky={false} />
         {children}
       </main>
     </div>
@@ -1568,6 +1576,16 @@ function Staff({
                         {t("staff.attention")}
                       </span>
                     )}
+                    {i.safety_review && (
+                      <span className="status attention" data-testid="safety-chip" title="Open to read the safety notes">
+                        Safety note
+                      </span>
+                    )}
+                    {i.analysis_status !== "completed" && (
+                      <span className="status wait" data-testid="analysis-chip" title="Read the patient's words">
+                        {i.analysis_status === "failed" ? "Analysis failed" : "Not analysed"}
+                      </span>
+                    )}
                     {i.suggested_department && (
                       <small className="suggestion">
                         {t("staff.suggests", { d: i.suggested_department })}
@@ -1657,6 +1675,7 @@ function IntakeReview({
                 {confirmed ? "Confirmed by staff" : "Unreviewed"}
               </span>
             </div>
+            <SafetyPanel safety={intake.safety} />
             <PriorityPanel intake={intake} notify={notify} onChanged={onIntakeChanged} />
             <HistoryPanel intakeId={intake.id} />
             <div className="workspace-section">
@@ -1809,6 +1828,7 @@ function AnalysisPanel({ analysis: a, busy, onReanalyse, hasFinal }) {
   const sug = a.suggestion;
   const statusText = {
     matched: `Suggests ${sug.department_name}`,
+    ml: `Experimental model suggests ${sug.department_name} (the rules did not decide)`,
     ambiguous: "Several departments possible — staff must choose",
     default: `No routing rule matched — default department ${sug.department_name}`,
     no_rules: "No routing rules configured",
@@ -1921,8 +1941,11 @@ function AnalysisPanel({ analysis: a, busy, onReanalyse, hasFinal }) {
           {unmatched.map((u) => `"${u.text}"`).join(" / ")}
         </small>
       )}
+      <MlAdvice ml={sug.ml} />
       <small>
-        Rule-based suggestion, not a diagnosis, no confidence score (rule weights are not probabilities).
+        {sug.status === "ml"
+          ? "Model-based suggestion trained on synthetic data, not a diagnosis."
+          : "Rule-based suggestion, not a diagnosis, no confidence score (rule weights are not probabilities)."}{" "}
         Staff must confirm the department. Rules {a.ruleset_version} · {a.engine_version}
       </small>
       {hasFinal && (

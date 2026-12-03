@@ -30,7 +30,7 @@ from app.ai.lexicon import (
     symptom_id,
 )
 
-ENGINE_VERSION = "rules-v2"
+ENGINE_VERSION = "rules-v3"
 NEGATION_WINDOW_CHARS = 45  # how far back a negation cue may sit within the clause
 HEDGE_WINDOW_BEFORE = 45
 HEDGE_WINDOW_AFTER = 30
@@ -88,9 +88,11 @@ _HISTORICAL = re.compile(
 _ONGOING = re.compile(r"\b(?:still|currently|today|right now|at the moment|ongoing|since|again)\b",
                       re.IGNORECASE)
 _THIRD_PARTY = re.compile(
-    r"\b(?:my|his|her|their)\s+(?:mother|mom|mum|father|dad|wife|husband|son|daughter|child|children|"
+    r"\b(?:my|our|his|her|their)\s+(?:mother|mom|mum|father|dad|wife|husband|son|daughter|child|children|"
     r"kid|kids|baby|brother|sister|grandmother|grandfather|grandma|grandpa|friend|colleague|"
     r"neighbou?r|uncle|aunt|cousin|partner|boyfriend|girlfriend|mother-in-law|father-in-law)\b|"
+    # a parent named without "my": "Mum has a cough" (but not "Mum, I have a cough")
+    r"\b(?:mum|mom|mummy|mommy|dad|daddy|papa)\s+(?:has|had|is|was)\b|"
     r"\b(?:he|she)\b", re.IGNORECASE)
 _FIRST_PERSON = re.compile(r"\b(?:i|i'm|i've|i'd|i'll|me|myself)\b", re.IGNORECASE)
 _FIRST_PERSON_OWN = re.compile(r"\b(?:my|me)\b", re.IGNORECASE)
@@ -111,6 +113,29 @@ def normalize(text: str) -> str:
     return text
 
 
+# ---------- how far a negation reaches ----------
+# A negation applies to what follows it only until the sentence turns to something else.
+_NEGATION_END = re.compile(
+    # words that introduce what the patient DOES have, or the reason for something
+    r"\b(?:just|only|because|due\s+to|owing\s+to|except|apart\s+from|other\s+than)\b|"
+    # a new statement: "no fever, there is chest pain" / "no fever and my chest hurts"
+    r",\s*(?=(?:there\s+is|there's|have|having|now|also)\b)|"
+    r"\band\s+(?=(?:i|my|there|have|having|feel|feeling|got|now|also)\b)", re.IGNORECASE)
+
+# "not" that describes an activity or general state, not the symptom named afterwards.
+_NOT_A_SYMPTOM_DENIAL = re.compile(
+    r"(?:\bnot|\bnever|n't)\s+(?:been\s+|really\s+)?(?:able\s+to\s+)?(?:get(?:ting)?\s+(?:any\s+)?)?"
+    r"(?:sleep(?:ing)?|slept|eat(?:ing|en)?|walk(?:ing)?|work(?:ing)?|stand(?:ing)?|mov(?:e|ing)|rest(?:ing)?)\b|"
+    r"(?:\bnot|n't)\s+(?:been\s+)?(?:feel(?:ing)?\s+|doing\s+|getting\s+)?(?:very\s+|any\s+)?"
+    r"(?:well|good|fine|okay|ok|better)\b|"
+    r"\bno\s+(?:relief|improvement|sleep|doubt|idea|wonder)\b|"
+    # "not felt any relief from the chest pain": the pain is still there
+    r"(?:\bnot|n't)\s+(?:been\s+)?(?:feel(?:ing)?|felt|had|having|got(?:ten)?|getting|seen)\s+(?:any\s+)?"
+    r"(?:relief|improvement|difference)\b|"
+    # "never had such chest pain" says it is happening now
+    r"\bnever\s+(?:had|felt|experienced)\s+(?:such|this)\b", re.IGNORECASE)
+
+
 def _clause_prefix(text: str, start: int) -> str:
     """Text from the start of the clause containing `start` up to `start`."""
     prefix = text[max(0, start - 200):start]
@@ -120,7 +145,17 @@ def _clause_prefix(text: str, start: int) -> str:
     return prefix[-NEGATION_WINDOW_CHARS:]
 
 
-_NEGATION_RES = [_phrase_regex(c) for c in NEGATION_CUES]
+# "I don't feel (any) chest pain" / "I haven't felt any pain": only DIRECTLY before the symptom, so that
+# "I don't feel well, chest pain" or "I don't know why I have chest pain" stay reported. "can't feel" is left
+# alone: it can be the symptom itself.
+_NOT_FELT = re.compile(
+    r"\b(?:don't|do\s+not|doesn't|does\s+not|didn't|did\s+not|haven't|have\s+not|hasn't|has\s+not|not)\s+"
+    r"(?:been\s+)?(?:feel(?:ing)?|felt|experienc(?:e|ed|ing)|notic(?:e|ed|ing))\s+(?:any\s+)?"
+    r"(?:(?:severe|sharp|real)\s+)?$", re.IGNORECASE)
+# ...and with these in the same sentence it may only be denied for some of the time.
+_ONLY_SOMETIMES = re.compile(r"\b(?:when|unless|until|only|except|while|at\s+rest|like\s+(?:this|that|before))\b",
+                             re.IGNORECASE)
+_NEGATION_RES = [*(_phrase_regex(c) for c in NEGATION_CUES), _NOT_FELT]
 # "not sure" / "not certain" express uncertainty, not denial.
 _NOT_NEGATION = re.compile(r"\bnot\s+(?:sure|certain)\b", re.IGNORECASE)
 
@@ -134,9 +169,131 @@ _MEDICINE_NEGATION = re.compile(
     r"swallowed)\b", re.IGNORECASE)
 
 
-def is_negated(text: str, start: int) -> bool:
-    prefix = _MEDICINE_NEGATION.sub(" ", _NOT_NEGATION.sub(" ", _clause_prefix(text, start)))
-    return any(r.search(prefix) for r in _NEGATION_RES)
+# Symptom names that contain a negation word ("no appetite", "no energy"): that "no" is part of
+# the symptom and does not deny whatever is mentioned next.
+_SELF_NEGATING = [_phrase_regex(p) for phrases in SYMPTOMS.values() for p in phrases
+                  if any(r.search(p) for r in _NEGATION_RES)]
+
+# ---------- when the wording is unclear, keep the symptom ----------
+# A symptom is removed (denied / past / another person's) only when the wording is clear. Otherwise it
+# stays, marked "uncertain", so it still counts for urgency and routing and staff are asked to check.
+_SYMPTOM_ALT = "|".join(sorted((re.escape(p) for phrases in SYMPTOMS.values() for p in phrases),
+                               key=len, reverse=True))
+# What may follow "chest pain is not there" without casting doubt on it: nothing, or a complete short
+# statement about ANOTHER symptom ("cough yes.", "I have a cough.").
+# Red-flag and unlocated "pain" words never count as "some other symptom": they may be the denied one again.
+_OTHER_ALT = "|".join(sorted(
+    (re.escape(p) for term, phrases in SYMPTOMS.items() for p in phrases
+     if term not in ("chest pain", "breathing difficulty", "fainting", "pain (location not stated)")),
+    key=len, reverse=True))
+_A_SYMPTOM = r"(?:(?:a|an|some|mild|slight|little|bad|severe|dry|wet)\s+)*(?:" + _OTHER_ALT + r")(?![\w-])"
+_HOW_LONG = (r"(?:\s+(?:since\s+(?:yesterday|today|morning|this\s+morning|last\s+night|last\s+week)|"
+             r"(?:for|since)\s+(?:\d+|a|a\s+few|few|one|two|three|four|five)\s+(?:hours?|days?|weeks?)))?")
+_OTHER_ANSWER = re.compile(
+    r"(?:i\s+(?:also\s+)?(?:have\s+got|have|am\s+having|got)\s+)?" + _A_SYMPTOM + r"(?:\s+and\s+" + _A_SYMPTOM + r")*"
+    + _HOW_LONG + r"(?:\s*\??\s*(?:yes|no))?\s*(?:[.;,!\n]|$)", re.IGNORECASE)
+# Negation said AFTER the symptom.
+_DENIED_AFTER = re.compile(
+    r"\s+(?:is\s+|are\s+)?(?:not\s+there|not\s+present|absent)(?:\s+(?:now|anymore|at\s+all))?\b", re.IGNORECASE)
+# "<symptom> is gone" / "<symptom>, it is gone now": only directly after the symptom it describes.
+_GONE_AFTER = re.compile(
+    r"\s*,?\s*(?:it\s+is|it's|is)\s+(?:now\s+)?gone(?:\s+(?:now|away|completely))?\b"
+    r"(?!\s+(?:up|down|to|worse|cold|numb))", re.IGNORECASE)
+# The short answer form "Fever no, cough yes": only when the symptom itself opens the statement, so
+# that "I have chest pain no." (a tag question in some speech) stays a reported symptom.
+_ANSWER_NO = re.compile(r"\s+no(?=\s*(?:[.;,!\n]|$))", re.IGNORECASE)
+# The question-and-answer form "Chest pain? No." (symptom opening the statement).
+_ASKED_NO = re.compile(r"\s*\?\s*(?:no|nope)(?=\s*(?:[.;,!\n]|$))", re.IGNORECASE)
+_ANSWER_YES = re.compile(r"\s+yes(?=\s*(?:[.;,!\n]|$))", re.IGNORECASE)
+_OPENS_STATEMENT = re.compile(r"(?:^|[.,;!?\n])\s*$")
+# "Fever no, ..." at the start of the text before a symptom: that "no" belongs to the fever.
+_ANSWERED_SYMPTOM = re.compile(r"\s*(?:" + _SYMPTOM_ALT + r")\s+no\s*,", re.IGNORECASE)
+_NEVER = re.compile(r"\bnever\b", re.IGNORECASE)
+_LIKE_THIS = re.compile(r"\blike\s+(?:this|that)\b", re.IGNORECASE)
+_OR = re.compile(r"\b(?:or|nor)\b", re.IGNORECASE)
+# Said after a past or finished symptom: it has returned.
+_RECURS = re.compile(
+    r"\b(?:came|comes|coming|come)\s+back\b|\breturn(?:s|ed|ing)?\b|\b(?:started|starts|starting)\s+again\b|"
+    r"\bback\s+again\b", re.IGNORECASE)
+# Said after another person's symptom: the patient has it as well.
+_OWN_CLAIM = re.compile(
+    r"\bi\s+(?:too|also)\s+(?:have\s+(?:it|this|that|the\s+same)|do|am|got)\b|\bme\s+(?:too|also)\b|"
+    r"\bso\s+do\s+i\b|\bsame\s+(?:with|for|to)\s+me\b|"
+    r"\bi\s+(?:have|am\s+having|got|get|caught)\s+(?:it|this|that|the\s+same)\b", re.IGNORECASE)
+# Said after another person's (denied or present) symptom: the PATIENT has it.
+_BUT_I_DO = re.compile(r"[^.?!;\n]*?\bbut\s+i\s+(?:do|have|am|have\s+it|do\s+have\s+it)\s*(?=[.,;!\n]|$)",
+                       re.IGNORECASE)
+AFTER_WINDOW = 150  # how far after a symptom to look for "it came back" / "I have it too"
+
+
+def _nothing_qualifies(rest: str) -> bool:
+    """True if EVERY statement that follows is a plain statement about some other symptom. Anything the rules
+    cannot read that way ("actually it is there", "it is crushing now") keeps the denial in doubt."""
+    rest = rest.lstrip(" \t\r\n.,;!")
+    while rest:
+        m = _OTHER_ANSWER.match(rest)
+        if not m:
+            return False
+        rest = rest[m.end():].lstrip(" \t\r\n.,;!")
+    return True
+
+
+# "The doctor asked if my face was drooping and I said no." A question repeated by the patient, with a bare "no".
+_ASKED_IF = re.compile(r"\basked\s+(?:(?:me|us|him|her|(?:my|our)\s+\w+)\s+)?(?:if|whether)\b[^.?!;\n]*$", re.IGNORECASE)
+_SAID_NO = re.compile(
+    r"[^.?!;\n]*?\b(?:i|he|she)\s+(?:said|answered|replied|told\s+(?:him|her|them))\s+(?:no|nope)\b"
+    r"(?=\s*(?:[.!]|\n|$))", re.IGNORECASE)
+
+
+def asked_and_answered_no(text: str, start: int, end: int) -> bool:
+    """Clearly a question that was answered "no", with nothing afterwards that could take it back."""
+    if not _ASKED_IF.search(text[max(0, start - 200):start]):
+        return False
+    answer = _SAID_NO.match(text, end)
+    return bool(answer) and _nothing_qualifies(text[answer.end():])
+
+
+def negation_of(text: str, start: int, end: int | None = None) -> str | None:
+    """"denied", "unclear" (may or may not be denied) or None, for the symptom at text[start:end]."""
+    if end is not None:
+        if asked_and_answered_no(text, start, end):
+            return "denied"
+        if _ANSWER_YES.match(text, end):
+            return None
+        after = _DENIED_AFTER.match(text, end)
+        if not after and _OPENS_STATEMENT.search(text[:start]):
+            after = _ANSWER_NO.match(text, end) or _ASKED_NO.match(text, end)
+        if after:
+            return "denied" if _nothing_qualifies(text[after.end():]) else "unclear"
+    prefix = _clause_prefix(text, start)
+    for ignored in (_NOT_NEGATION, _MEDICINE_NEGATION, _NOT_A_SYMPTOM_DENIAL, *_SELF_NEGATING):
+        prefix = ignored.sub(" ", prefix)
+    ends = list(_NEGATION_END.finditer(prefix))
+    if ends:
+        prefix = prefix[ends[-1].end():]
+    answered = _ANSWERED_SYMPTOM.match(prefix)
+    if answered:
+        prefix = prefix[answered.end():]
+    cues = [m for r in _NEGATION_RES for m in r.finditer(prefix)]
+    if not cues:
+        return None
+    if end is None:
+        return "denied"
+    cue = max(cues, key=lambda m: m.start())
+    sentence = _sentence_around(text, start, end)
+    if _NOT_FELT.search(prefix) and _ONLY_SOMETIMES.search(sentence):
+        return "unclear"
+    # "No fever, chest pain": across a comma, only an "or"/"nor" list is clearly all denied.
+    if "," in prefix[cue.end():] and not _OR.search(sentence):
+        return "unclear"
+    if _NEVER.match(cue.group(0)) and _LIKE_THIS.search(sentence):
+        return "unclear"  # "never had chest pain like this"
+    return "denied"
+
+
+def is_negated(text: str, start: int, end: int | None = None) -> bool:
+    """Is the symptom at text[start:end] clearly denied?"""
+    return negation_of(text, start, end) == "denied"
 
 
 def find_phrase(text: str, phrase: str) -> list[tuple[int, int]]:
@@ -174,6 +331,7 @@ class SymptomMention:
     attributes: dict = field(default_factory=dict)  # severity/duration/frequency/timing/triggers
     review_required: bool = False
     review_status: str = "unreviewed"
+    needs_check: bool = False  # wording unclear: kept as a symptom, staff should read the original
 
 
 @dataclass
@@ -184,6 +342,7 @@ class Context:
     uncertain: bool
     historical: bool
     cues: list[Evidence]
+    unclear: bool = False
 
 
 @dataclass
@@ -234,7 +393,9 @@ def classify_context(text: str, start: int, end: int) -> Context:
     whole = text[cl_start:cl_end]
     cues: list[Evidence] = []
 
-    negated = is_negated(text, start)
+    denial = negation_of(text, start, end)
+    negated, unclear = denial == "denied", denial == "unclear"
+    later = text[end:end + AFTER_WINDOW]
 
     subject = "self"
     prefix = text[cl_start:start]
@@ -242,14 +403,28 @@ def classify_context(text: str, start: int, end: int) -> Context:
     if third:
         first_person = list(_FIRST_PERSON.finditer(prefix))
         if not first_person or third[-1].start() > first_person[-1].start():
-            subject = "third_party"
-            cues.append(_ev(text, cl_start, third[-1]))
+            if _BUT_I_DO.match(later):
+                negated, unclear = False, False  # "my father does not have chest pain, but I do"
+            elif _OWN_CLAIM.search(later):
+                unclear = True  # "dad had chest pain, I too have it"
+            else:
+                subject = "third_party"
+                cues.append(_ev(text, cl_start, third[-1]))
 
     historical = False
     hist = _HISTORICAL.search(whole)
     if hist and not _ONGOING.search(whole):
-        historical = True
-        cues.append(_ev(text, cl_start, hist))
+        if _RECURS.search(later):
+            unclear = True
+        else:
+            historical = True
+            cues.append(_ev(text, cl_start, hist))
+    elif gone := _GONE_AFTER.match(text, end):
+        if _nothing_qualifies(text[gone.end():]):
+            historical = True
+            cues.append(Evidence(gone.group(0).strip(" ,"), gone.start(), gone.end()))
+        else:
+            unclear = True  # "the pain is gone. It came back again."
 
     uncertain = False
     h_lo = max(cl_start, start - HEDGE_WINDOW_BEFORE)
@@ -265,11 +440,12 @@ def classify_context(text: str, start: int, end: int) -> Context:
         status = "third_party"
     elif historical:
         status = "historical"
-    elif uncertain:
+    elif uncertain or unclear:
         status = "uncertain"
     else:
         status = "current"
-    return Context(status, subject, negated, uncertain, historical, cues)
+    return Context(status, subject, negated, uncertain, historical, cues,
+                   unclear=unclear and status == "uncertain")
 
 
 def has_health_cue(text: str) -> bool:
@@ -407,7 +583,7 @@ def extract(source_text: str) -> Extraction:
             term=term, evidence=Evidence(text[s:e], s, e), negated=ctx.negated,
             symptom_id=symptom_id(term), external_codes=dict(EXTERNAL_CODES.get(term, {})),
             status=ctx.status, subject=ctx.subject, match_type=match_type, matched_phrase=phrase,
-            cues=ctx.cues,
+            cues=ctx.cues, needs_check=ctx.unclear,
             review_required=(match_type == "fuzzy" or ctx.status != "current"),
         )
         result.mentions.append(mention)
@@ -464,8 +640,11 @@ def extract(source_text: str) -> Extraction:
     reasons = result.review_reasons
     if any(m.match_type == "fuzzy" for m in result.mentions):
         reasons.append("A symptom was matched despite a spelling difference - check the wording.")
-    if any(m.status == "uncertain" for m in result.mentions):
+    if any(m.status == "uncertain" and not m.needs_check for m in result.mentions):
         reasons.append("The patient sounded unsure about a symptom.")
+    if any(m.needs_check for m in result.mentions):
+        reasons.append("The wording about a symptom was unclear (it may be denied, past or about someone "
+                       "else). It is kept as reported - read the original text.")
     if result.third_party:
         reasons.append("A symptom was described for another person, not the patient.")
     if result.historical:
@@ -483,7 +662,8 @@ def summarize(ex: Extraction) -> str:
     parts = []
     if ex.reported:
         parts.append("Reported: " + "; ".join(
-            f"{m.term}{' (unsure)' if m.status == 'uncertain' else ''} ({q(m.evidence)})"
+            f"{m.term}{' (unclear - check)' if m.needs_check else ' (unsure)' if m.status == 'uncertain' else ''}"
+            f" ({q(m.evidence)})"
             for m in ex.reported) + ".")
     else:
         parts.append("No symptoms from the approved vocabulary were identified.")

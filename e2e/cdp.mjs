@@ -48,6 +48,7 @@ export async function launch({ browser, port = 9333, url = "about:blank", args =
   await send("Page.enable");
 
   const page = {
+    send, // raw DevTools command, for network blocking and viewport emulation
     consoleErrors,
     async eval(expr) {
       const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });

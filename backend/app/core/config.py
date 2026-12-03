@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     register_per_ip_per_hour: int = 30
     password_reset_request_per_ip_per_hour: int = 15
     password_reset_confirm_per_ip_per_hour: int = 30
+    # Chat messages per patient per minute (0 = unlimited). Emergency wording is never blocked.
+    chat_messages_per_minute: int = 30
     # Extra reverse proxies whose X-Forwarded-For THIS app should read (0 = none). Uvicorn already handles a proxy
     # or tunnel running on the same PC (such as cloudflared); only set 1 for a proxy on another machine, or when
     # uvicorn runs with --no-proxy-headers. With the wrong value every visitor can look like the proxy and would
@@ -107,6 +109,9 @@ class Settings(BaseSettings):
     ai_device: str = "auto"  # auto | cpu | cuda
     # The API server never downloads models by itself; use `python -m app.ai.download_models`.
     ai_allow_download: bool = False
+    # Experimental TF-IDF + Logistic Regression triage models (app/ml). Advisory; rules apply without them.
+    ml_enabled: bool = True
+    ml_artifacts_dir: str | None = None  # default: backend/app/ml/artifacts
     ffmpeg_path: str = "ffmpeg"
 
     # Uploaded audio. Default folder is OUTSIDE the project (and outside OneDrive):

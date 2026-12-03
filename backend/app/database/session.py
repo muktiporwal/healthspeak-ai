@@ -14,6 +14,7 @@ _settings = get_settings()
 engine = create_engine(
     _settings.database_url,
     pool_pre_ping=True,
+    hide_parameters=True,  # database errors must not copy patient text into the log
     connect_args={"connect_timeout": _settings.db_connect_timeout},
 )
 

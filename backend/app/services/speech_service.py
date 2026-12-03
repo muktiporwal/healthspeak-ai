@@ -72,10 +72,11 @@ def transcribe_upload(db: Session, conv: Conversation, user: User, data: bytes,
     rec.transcript_text = result.text
     rec.model_id, rec.model_revision = result.model_id, result.model_revision
     rec.device, rec.processing_ms = result.device, result.processing_ms
-    if not result.text:
+    # Noise can come back as dots or dashes only. Short real answers ("No", "Okay") have letters.
+    if not any(ch.isalnum() for ch in result.text):
         rec.status, rec.error_code = TranscriptionStatus.FAILED.value, "no_speech"
         _finish(db, rec, stored, settings, user)
-        raise audio.AudioRejected("no_speech", "No words were recognised. Please try again.")
+        raise audio.AudioRejected("no_speech", "No words were recognised. Please try speaking again.")
     _finish(db, rec, stored, settings, user)
     return rec
 

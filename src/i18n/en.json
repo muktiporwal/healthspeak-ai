@@ -222,7 +222,7 @@
     "asrUnavailable": "Voice transcription is not available right now. Please type your concern instead.",
     "silent": "We could not hear any speech. Please try again closer to the microphone.",
     "tooShort": "The recording is too short.", "tooLong": "The recording is too long. Please keep it under 2 minutes.",
-    "noSpeech": "No words were recognised. Please try again.", "sessionExpired": "Please log in again.",
+    "noSpeech": "No words were recognised. Please try speaking again.", "sessionExpired": "Please log in again.",
     "notAllowed": "You do not have permission to do that.", "generic": "Something went wrong. Please try again.",
     "conversationClosed": "This conversation has already been sent. Please start a new one.",
     "conversationTooLong": "This conversation is too long. Please send it and start a new one.",

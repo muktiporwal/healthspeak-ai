@@ -38,16 +38,20 @@ def analysis_is_urgent(analysis: IntakeAnalysis | None) -> bool:
 
 
 def raise_if_urgent(intake: IntakeRecord, *, from_chat: bool = False,
-                    analysis: IntakeAnalysis | None = None) -> bool:
+                    analysis: IntakeAnalysis | None = None, red_flag: bool = False,
+                    safety_reason: str | None = None) -> bool:
     """Set URGENT if the rules say so. Never lowers, never touches a staff-set priority."""
     if intake.priority_source == PrioritySource.STAFF.value:
         return False
     if intake.priority == IntakePriority.URGENT.value:
+        if safety_reason and safety_reason not in (intake.priority_reason or ""):
+            intake.priority_reason = safety_reason  # already urgent: make sure this reason is visible
         return False
-    if from_chat or analysis_is_urgent(analysis):
+    if from_chat or red_flag or safety_reason or analysis_is_urgent(analysis):
         intake.priority = IntakePriority.URGENT.value
         intake.priority_source = PrioritySource.SYSTEM.value
-        intake.priority_reason = ("Emergency guidance was shown in the chat." if from_chat
+        intake.priority_reason = (safety_reason if safety_reason
+                                  else "Emergency guidance was shown in the chat." if from_chat
                                   else "An emergency symptom or hospital attention rule matched.")
         intake.priority_changed_at = datetime.now(UTC)
         return True

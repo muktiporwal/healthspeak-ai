@@ -107,6 +107,9 @@ def field_evidence(*, symptoms, analysis, translation_status: str, confirmed_dep
         if status == "matched":
             row("department", "possible", f"Suggested by the routing rules: {sug.get('department_name')}. "
                 "Advice only until staff confirm.")
+        elif status == "ml":
+            row("department", "possible", f"Suggested by the experimental text model: "
+                f"{sug.get('department_name')}. Trained on synthetic data; advice only until staff confirm.")
         elif status == "ambiguous":
             row("department", "missing", "Several departments matched equally: staff must choose.")
         else:

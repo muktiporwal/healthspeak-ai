@@ -10,6 +10,8 @@ Visitor's browser ──► Netlify (static React site, HTTPS)
         └──► your backend address (HTTPS) ──► FastAPI + Whisper + IndicTrans2 ──► PostgreSQL
 ```
 
+In the commands, replace `C:\path\to\healthspeak-ai` with the folder you cloned into.
+
 Everything below uses **synthetic data only**. This is a demonstration system, not a certified
 medical product: do not use it with real patients until clinicians have reviewed the department
 rules and the legal/consent requirements of your hospital and country are met.
@@ -38,7 +40,7 @@ The backend only accepts browser requests from exactly this address.
 Run this in PowerShell. It copies the database password from your `.env` into a new `.env.demo`
 without printing it:
 ```powershell
-cd C:\Users\mukti\OneDrive\Desktop\HealthSpeakAI\healthspeak-ai
+cd C:\path\to\healthspeak-ai
 $pw = (Select-String -Path .env -Pattern '^POSTGRES_PASSWORD=(.*)$').Matches[0].Groups[1].Value.Trim()
 $text = "DATABASE_URL=postgresql+psycopg://healthspeak:$pw@127.0.0.1:5432/healthspeak_demo`nAPP_ENV=production`nCORS_ORIGINS=https://tourmaline-pie-5c1bb1.netlify.app`n"
 [System.IO.File]::WriteAllText("$PWD\.env.demo", $text)
@@ -49,11 +51,11 @@ start with demo passwords or localhost CORS, and hides `/docs`.
 
 ### 3. Create a NEW demo database (your development data is not touched)
 ```powershell
-cd C:\Users\mukti\OneDrive\Desktop\HealthSpeakAI\healthspeak-ai
+cd C:\path\to\healthspeak-ai
 docker compose up -d
 docker exec healthspeak-db psql -U healthspeak -d healthspeak -c "CREATE DATABASE healthspeak_demo"
 cd backend
-$env:HEALTHSPEAK_ENV_FILE = "C:\Users\mukti\OneDrive\Desktop\HealthSpeakAI\healthspeak-ai\.env.demo"
+$env:HEALTHSPEAK_ENV_FILE = "C:\path\to\healthspeak-ai\.env.demo"
 ..\.venv\Scripts\python.exe -m alembic upgrade head
 ..\.venv\Scripts\python.exe -m app.bootstrap --email you@example.com --name "Your Name"
 ```
@@ -63,8 +65,8 @@ rules. It creates no demo users.
 
 ### 4. Start the backend (leave this window open)
 ```powershell
-cd C:\Users\mukti\OneDrive\Desktop\HealthSpeakAI\healthspeak-ai\backend
-$env:HEALTHSPEAK_ENV_FILE = "C:\Users\mukti\OneDrive\Desktop\HealthSpeakAI\healthspeak-ai\.env.demo"
+cd C:\path\to\healthspeak-ai\backend
+$env:HEALTHSPEAK_ENV_FILE = "C:\path\to\healthspeak-ai\.env.demo"
 ..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 Check: open http://127.0.0.1:8000/api/health/db — it must say `"database":"connected"`.
@@ -78,7 +80,7 @@ It prints an address like `https://random-words.trycloudflare.com`. Open
 
 ### 6. Build the website with that address and upload it
 ```powershell
-cd C:\Users\mukti\OneDrive\Desktop\HealthSpeakAI\healthspeak-ai
+cd C:\path\to\healthspeak-ai
 $env:VITE_API_BASE_URL = "https://random-words.trycloudflare.com/api"
 npm run build
 ```
@@ -140,7 +142,7 @@ address changes and you must repeat V3.
 
 ### V2. Link the Vercel project (window 2)
 ```powershell
-cd C:\Users\mukti\OneDrive\Desktop\HealthSpeakAI\healthspeak-ai
+cd C:\path\to\healthspeak-ai
 vercel link
 ```
 Answer the questions: create a **new project**, name it e.g. `healthspeak-ai`, keep the detected
@@ -178,7 +180,7 @@ vercel deploy --prebuilt --prod
 Replace `https://healthspeak-ai.vercel.app` below with your real stable Vercel address. The
 Netlify address is listed too so either site can be used; remove it if you do not need it.
 ```powershell
-cd C:\Users\mukti\OneDrive\Desktop\HealthSpeakAI\healthspeak-ai
+cd C:\path\to\healthspeak-ai
 $origins = "https://healthspeak-ai.vercel.app,https://tourmaline-pie-5c1bb1.netlify.app"
 $pw = (Select-String -Path .env -Pattern '^POSTGRES_PASSWORD=(.*)$').Matches[0].Groups[1].Value.Trim()
 $text = "DATABASE_URL=postgresql+psycopg://healthspeak:$pw@127.0.0.1:5432/healthspeak_demo`nAPP_ENV=production`nCORS_ORIGINS=$origins`n"

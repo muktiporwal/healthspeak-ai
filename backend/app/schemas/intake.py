@@ -5,6 +5,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
+from app.ai import guardrails
 from app.core.enums import (
     ContentLanguage,
     ConversationStatus,
@@ -43,6 +44,10 @@ class MessageCreate(BaseModel):
     @field_validator("content")
     @classmethod
     def check_content(cls, v: str) -> str:
+        if guardrails.has_invalid_characters(v):
+            raise ValueError("Text contains characters that are not allowed.")
+        if not guardrails.has_visible_text(v):
+            raise ValueError("Text cannot be empty.")
         return _not_blank(v)
 
     @model_validator(mode="after")
@@ -165,6 +170,17 @@ class IntakeListItem(BaseModel):
     needs_attention: bool = False
     priority: IntakePriority = IntakePriority.NORMAL
     priority_source: PrioritySource = PrioritySource.SYSTEM
+    analysis_status: str = "completed"  # completed | failed | waiting_for_translation
+    safety_review: bool = False  # there is a safety reason or warning to read
+
+
+class SafetyOut(BaseModel):
+    """Staff-only safety record, worked out from the stored messages (see services/safety_service.py)."""
+
+    analysis_status: str
+    reasons: list[str] = []  # why this should be treated as urgent
+    warnings: list[str] = []
+    statements: list[dict] = []  # the patient's own words behind them: seq, language, text, english, why
 
 
 class AnalysisOut(BaseModel):
@@ -228,6 +244,7 @@ class IntakeStaffView(BaseModel):
     priority_changed_by_user_id: uuid.UUID | None = None
     # Per-field evidence (exact / possible / staff / not found), see app/services/evidence.py
     field_evidence: list[dict] = []
+    safety: SafetyOut | None = None
 
 
 class IntakePatientView(BaseModel):

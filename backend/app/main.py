@@ -3,11 +3,22 @@
 Run from the backend/ folder:  uvicorn app.main:app --reload --port 8000
 """
 
-from fastapi import FastAPI
+import logging
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 
 from app.core.config import get_settings
-from app.core.hardening import SecurityMiddleware, check_production, install_log_filter
+from app.core.hardening import (
+    SecurityMiddleware,
+    check_production,
+    install_log_filter,
+    reject_control_characters,
+)
 from app.routers import (
     admin_users,
     ai_status,
@@ -34,7 +45,27 @@ app = FastAPI(
     docs_url=None if _prod else "/docs",
     redoc_url=None if _prod else "/redoc",
     openapi_url=None if _prod else "/openapi.json",
+    dependencies=[Depends(reject_control_characters)],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(request: Request, exc: RequestValidationError):
+    """The usual 422. Text with broken Unicode cannot be echoed back, which used to end in a 500."""
+    try:
+        return await request_validation_exception_handler(request, exc)
+    except UnicodeError:
+        return JSONResponse(status_code=422, content={"detail": "The request contains characters that are not allowed."})
+
+
+@app.exception_handler(OperationalError)
+async def _database_unavailable(request: Request, exc: OperationalError):
+    """The database cannot be reached: say so plainly, with the emergency number."""
+    logging.getLogger("healthspeak").error("Database unavailable (%s)", type(exc).__name__)
+    return JSONResponse(status_code=503, content={"detail": (
+        "The service is temporarily unavailable. Please try again. If this is serious, do not wait: go to the "
+        f"emergency department or call {settings.emergency_number}.")})
+
 
 # Security headers, no caching of API responses, early refusal of oversized bodies.
 # (Added first so the CORS layer below wraps it: refusals still carry CORS headers.)

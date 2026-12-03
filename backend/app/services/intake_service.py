@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.ai import guardrails
+from app.core.config import get_settings
 from app.core.enums import (
     ContentLanguage,
     ConversationStatus,
@@ -40,6 +42,7 @@ from app.schemas.intake import (
     IntakeRevisionOut,
     MessageCreate,
     MessageOut,
+    SafetyOut,
 )
 from app.services import (
     analysis_service,
@@ -51,6 +54,7 @@ from app.services import (
     patient_service,
     priority_service,
     queue_service,
+    safety_service,
     symptom_service,
     translation_service,
 )
@@ -169,8 +173,17 @@ def add_message(db: Session, conv: Conversation, data: MessageCreate) -> tuple[M
     try:
         reply_text, reply_meta = dialogue_service.reply_to(db, conv, mine)
     except Exception:  # noqa: BLE001 - never lose the patient's message because analysis failed
-        logger.exception("Dialogue reply failed; using the plain acknowledgement")
-        reply_text, reply_meta = ACKNOWLEDGEMENTS[data.language], {"stage": "fallback"}
+        logger.exception("Dialogue reply failed; using the safe fallback")
+        db.rollback()  # a failed query leaves the transaction unusable
+        mine.meta = None  # a half-finished check must not keep the message out of the intake
+        try:
+            rules = department_service.active_rules(db)
+        except Exception:  # noqa: BLE001 - the database may be the thing that failed
+            db.rollback()
+            rules = []
+        reply_text, reply_meta = guardrails.fallback_reply(
+            data.content, data.language.value, get_settings().emergency_number,
+            ACKNOWLEDGEMENTS[data.language], rules=rules)
     ack = Message(conversation=conv, seq=seq + 2, sender=MessageSender.ASSISTANT.value,
                   input_mode=InputMode.TEXT.value, language=data.language.value,
                   content=reply_text, meta=reply_meta)
@@ -207,13 +220,18 @@ def submit(db: Session, conv: Conversation, user: User) -> IntakeRecord:
         original_language=patient_msgs[0].language,
         original_text=original_text,
         # English needs no translation: the English text is the original, unchanged.
-        english_text=original_text if all_english else None,
+        # (invisible characters are removed from this working copy; original_text keeps them)
+        english_text=guardrails.clean(original_text) if all_english else None,
         translation_status=(TranslationStatus.NOT_NEEDED if all_english
                             else TranslationStatus.PENDING).value,
         review_status=ReviewStatus.PENDING_REVIEW.value,
         submitted_by_user_id=user.id,
     )
-    priority_service.raise_if_urgent(intake, from_chat=priority_service.chat_was_urgent(conv))
+    # Worked out from the patient's messages themselves, so a later translation or analysis failure
+    # cannot turn an emergency into an ordinary intake.
+    safety = safety_service.assess_messages(conv.messages)
+    priority_service.raise_if_urgent(intake, from_chat=priority_service.chat_was_urgent(conv),
+                                     red_flag=bool(safety.red_flags), safety_reason=safety.risk_reason)
     conv.status = ConversationStatus.SUBMITTED.value
     conv.submitted_at = _now()
     db.add(intake)
@@ -256,7 +274,10 @@ def list_for_staff(db: Session, *, review_status: ReviewStatus | None, limit: in
     items = []
     for i, name in rows:
         a = analysis_service.latest(i)
+        safety = safety_service.assess_intake(i)
         items.append(IntakeListItem(
+            analysis_status=safety_service.analysis_status(i),
+            safety_review=bool(safety.reasons or safety.warnings),
             id=i.id, patient_id=i.patient_id, patient_name=name,
             original_language=i.original_language,
             snippet=(i.original_text[:140] + "…") if len(i.original_text) > 140 else i.original_text,
@@ -274,6 +295,7 @@ def staff_view(db: Session, intake: IntakeRecord, staff: User) -> IntakeStaffVie
                          target_id=intake.id)
     db.commit()
     p = intake.patient
+    safety = safety_service.assess_intake(intake)
     symptom_rows = symptom_service.for_intake(db, intake.id)
     return IntakeStaffView(
         id=intake.id,
@@ -298,6 +320,8 @@ def staff_view(db: Session, intake: IntakeRecord, staff: User) -> IntakeStaffVie
         priority=intake.priority, priority_source=intake.priority_source,
         priority_reason=intake.priority_reason, priority_changed_at=intake.priority_changed_at,
         priority_changed_by_user_id=intake.priority_changed_by_user_id,
+        safety=SafetyOut(analysis_status=safety_service.analysis_status(intake), reasons=safety.reasons,
+                         warnings=safety.warnings, statements=safety.statements),
     )
 
 

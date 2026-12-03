@@ -1,35 +1,91 @@
 # HealthSpeak AI
 
-A multilingual (English / Hindi / Urdu) patient-intake and clinic-queue system.
-Patients describe their symptoms by typing or speaking; the server transcribes and
-translates locally, produces a **traceable, rule-based** summary and a department
-suggestion, and staff review everything before it is acted on.
+A multilingual (English / Hindi / Urdu, with experimental Dogri) patient-intake and
+clinic-queue **student prototype**. Patients describe a health concern by typing or
+speaking; the server transcribes and translates locally, builds a **traceable,
+rule-based** summary and a department suggestion, and staff review everything before
+it is acted on.
 
-> **Safety:** HealthSpeak AI does not diagnose, prescribe, or give medical advice.
-> All AI-generated text is labelled *unreviewed* until staff confirm it. Use only
-> synthetic data until the limitations below have been addressed.
+> **Safety:** HealthSpeak AI is **not a medical device and is not clinically
+> validated**. It does not diagnose, prescribe, or give medical advice, and it does
+> not replace triage by qualified staff. Its emergency rules **miss many real
+> phrasings** (see [Safety limitations](#safety-limitations)). Use only synthetic data.
+
+## Status at a glance (3 December 2026)
+
+| Label | Meaning |
+|---|---|
+| **Implemented** | The code exists |
+| **Tested** | Covered by automated, browser or local-model tests with synthetic data |
+| **Experimental** | Runs, but its output must not be relied on |
+| **Partial** | Works in a limited way, or has not been verified |
+| **Proposed** | An idea or plan; no code exists |
+
+| Feature | Status |
+|---|---|
+| Accounts, consent, four roles, intake, staff review, queue, appointments, notifications, admin, kiosks | Implemented, tested |
+| English / Hindi / Urdu interface (Urdu right-to-left) | Implemented, tested; Hindi/Urdu wording **not reviewed** by native speakers |
+| Static "Emergency: call 112" notice | Implemented, tested; **English only** |
+| Whisper speech-to-text | Implemented; tested on synthetic English audio only. Hindi, Urdu and Dogri speech **not measured** |
+| IndicTrans2 translation to English | Implemented; tested on a few synthetic sentences. Quality **not reviewed** |
+| Rule-based symptom extraction, negation and emergency rules | Implemented, tested; **partial** coverage, no clinical review |
+| Department ML suggestion (TF-IDF + Logistic Regression) | Implemented, tested, **experimental** |
+| Priority ML (TF-IDF + Logistic Regression) | Implemented, tested, **experimental, shadow only** |
+| Dogri | **Experimental**, partial, hidden by default |
+| SMS delivery | Partial: Twilio code never tested with a real message |
+| Public deployment | Partial: demo path described, not verified |
+| Clinician-labelled data, staff view of unsubmitted chats, live alerts, health-data encryption, a large language model | **Proposed / not implemented** |
+
+## What "AI" means here
+
+| Component | What it is | What it does | What it does not do |
+|---|---|---|---|
+| Whisper (`openai/whisper-small`, pinned, local) | Pretrained neural speech-to-text | Produces a transcript the patient checks and edits | Advise or reply. Has no Dogri setting (Hindi is used) |
+| IndicTrans2 (`ai4bharat/indictrans2-indic-en-dist-200M`, pinned, local) | Pretrained neural translation | Hindi, Urdu or Dogri **to English** | Advise or reply. Its output is not verified |
+| TF-IDF + Logistic Regression (two scikit-learn models) | Small classifiers trained on **synthetic** data | Experimental advice to staff | Diagnose, or set the saved priority |
+| Deterministic rules | Hand-written Python | Symptoms, negation, urgency, emergency guidance, department, follow-up questions | Understand wording nobody wrote a rule for |
+
+**There is no generative large language model or chatbot in the application.** Chat
+replies are fixed templates chosen by rules, and no patient audio or text is sent to a
+cloud AI service. An AI coding assistant was used during development, including to
+write the synthetic ML dataset.
+
+Whisper Medium was also downloaded and compared; it is optional
+(`start-demo.ps1 -Speech medium`) and is not the default.
+
+### ML details
+
+- **Department model (12 classes, confidence threshold 0.60):** only fills a gap when
+  the rules matched nothing, recognised no health concern, or tied. It never replaces a
+  department the rules matched. Staff confirm every department.
+- **Priority model (routine / urgent, threshold 0.80):** **shadow only.** Its output is
+  stored and shown to staff as not used. No code reads it to set, raise or lower the
+  saved priority.
+- Scores come from synthetic rows written by one author and are **not clinical
+  accuracy**: see [MODEL_TEST_REPORT.md](MODEL_TEST_REPORT.md).
+- Model files are not committed. Build them once, from `backend\`:
+  `..\.venv\Scripts\python.exe -m app.ml.train`. Without them the rules work alone.
 
 ## Architecture
 
 | Layer | Technology | Runs as |
 |---|---|---|
-| Frontend | React 18 + Vite, i18next (EN/HI/UR, Urdu RTL) | `npm.cmd run dev` → `http://localhost:5173` |
+| Frontend | React 18 + Vite, i18next (EN/HI/UR, Urdu RTL; Dogri behind `VITE_ENABLE_DOGRI=true`) | `npm.cmd run dev` → `http://localhost:5173` |
 | Backend API | FastAPI, SQLAlchemy, Alembic | `uvicorn` → `http://127.0.0.1:8000` |
 | Database | PostgreSQL 17 | Docker container via `compose.yaml` |
 | Speech-to-text | Whisper (local, via `transformers`) | inside the backend process |
 | Translation | IndicTrans2 (local, needs a Hugging Face login) | inside the backend process |
-
-Everything runs on your own machine: no audio or text is sent to a cloud AI service.
+| ML advice | scikit-learn TF-IDF + Logistic Regression (local) | inside the backend process |
 
 ```text
 healthspeak-ai/
 ├── src/                 # React app
-│   ├── pages/           #   patient / staff / doctor / admin screens
-│   ├── services/        #   API client modules (auth, intake, visits, kiosk, admin)
-│   ├── i18n/            #   en.json, hi.json, ur.json
-│   └── components/
+│   ├── pages/           #   patient / staff / doctor / admin / auth screens
+│   ├── services/        #   API client modules
+│   ├── i18n/            #   en.json, hi.json, ur.json, doi.json
+│   └── components/      #   includes the static emergency notice
 ├── backend/             # FastAPI app — see backend/README.md
-│   ├── app/             #   routers, services, schemas, database models, ai/
+│   ├── app/             #   routers, services, schemas, database models, ai/ (rules, models), ml/
 │   ├── alembic/         #   database migrations
 │   └── tests/           #   pytest suite
 ├── e2e/                 # browser end-to-end tests (Edge/Chrome via CDP)
@@ -40,15 +96,19 @@ healthspeak-ai/
 
 ### What it does
 
-- **Roles:** patient, doctor, staff, admin — enforced on the backend, not just hidden in the UI.
-- **Patients:** sign-up/login, profile, consent history, typed or spoken intake in their own language, visit status and queue token.
-- **Speech and translation:** original transcript and English translation are stored separately; the patient approves or edits the transcript before submission; raw audio is deleted right after transcription.
+- **Roles:** patient, doctor, staff, admin — enforced on the backend, not just hidden in the UI. Doctors read only the visits assigned to them; admins cannot read intakes.
+- **Patients:** sign-up/login, profile, consent history, typed or spoken intake in their own language, up to 4 fixed follow-up questions, a preliminary department, visit status and queue token. **Staff see nothing until the patient submits.**
+- **Speech and translation:** original words and English translation are stored separately; the patient approves or edits the transcript before sending it; raw audio is deleted after transcription by default.
 - **Structured intake:** a rule-based extractor quotes the patient's own words (reported vs. denied symptoms, duration, severity, medicines, allergies, what was *not* mentioned) and suggests a department from configurable routing rules. Tied or empty matches are flagged for staff.
-- **Staff:** review, correct, confirm and route intakes; queue management; doctor schedules; appointments; notifications.
+- **Safety rules:** red-flag symptoms and provisional self-harm, overdose/poisoning, stroke-like, severe-bleeding and other-person rules show emergency guidance in the chat and save the submitted intake as **Urgent**. The system only raises priority; staff change it with an audited reason.
+- **Staff:** review, correct, confirm and route intakes; queue management; doctor schedules; appointments; in-app notifications.
 - **Admin:** user management, departments and routing rules, kiosk registration, system health.
-- **Hardening:** Argon2id passwords, expiring sessions, login lockout, audit events, upload checks by file content, retention maintenance job.
+- **Hardening:** Argon2id passwords, expiring sessions, login lockout, rate limits, audit events, upload checks by file content, retention maintenance job.
 
 ## Quick start (Windows, PowerShell)
+
+Setting up a new computer (including the model downloads and `start-demo.ps1`):
+[LAPTOP_SETUP.md](LAPTOP_SETUP.md).
 
 Prerequisites: **Node.js LTS**, **Python 3.12**, **Docker Desktop** (running), and
 Git. Run everything from the repository root unless stated.
@@ -97,7 +157,7 @@ Demo accounts (synthetic, password = your `SEED_DEMO_PASSWORD`):
 | staff | `staff@example.com` |
 | admin | `admin@example.com` |
 
-### Optional: local AI models
+### Optional: local speech and translation models
 
 Speech recognition and translation are optional; without them the app still works
 with typed intake and reports each model as *unavailable* at `GET /api/ai/status`.
@@ -115,15 +175,49 @@ optional GPU (CUDA) setup. Voice also needs **ffmpeg** installed and on your PAT
 | What | Command | Needs |
 |---|---|---|
 | Backend unit + API + migration + security tests | `cd backend; ..\.venv\Scripts\python.exe -m pytest -v` | PostgreSQL running |
+| Same, plus real local models | set `$env:HEALTHSPEAK_AI_TESTS="1"` first | Downloaded Whisper and IndicTrans2 |
 | Frontend production build | `npm.cmd run build` | Node |
-| Browser end-to-end (EN/HI/UR, Urdu RTL, kiosk) | `node e2e/run-all.mjs` | DB, API, frontend running, demo data, Edge or Chrome |
+| Browser end-to-end | `node e2e/run-all.mjs` | DB, API, frontend running, demo data, Edge or Chrome |
 
 Tests use synthetic data. `pytest` uses a separate `healthspeak_test` database; the
-e2e tests write synthetic records to your development database. A passing frontend
-build says nothing about the backend — run the other two as well.
+browser tests **write synthetic records to the database the API is using**, so do not
+run them against data you care about. A passing frontend build says nothing about the
+backend — run the other two as well.
+
+### Latest recorded results (3 December 2026)
+
+| Run | Result |
+|---|---|
+| Backend, normal | 1,232 passed, 0 failed, 10 skipped |
+| Backend, ML forced on (ML test file excluded) | 1,179 passed, 0 failed, 10 skipped |
+| Speech, Dogri and language-pipeline files with real models enabled | 87 passed, 0 failed (most of these still use stand-ins) |
+| Browser, 16 suites on a throwaway database | 294 of 294 checks passed |
+| Fresh emergency sentences | **11 of 20 correct** |
+
+Browser suite 15 was not run (it needs the original database container), and
+`run-all.mjs` was not run as one command. Passing tests show that the tested examples
+behave as written, nothing more. Details: [MODEL_TEST_REPORT.md](MODEL_TEST_REPORT.md).
+
+## Safety limitations
+
+- **Emergency detection misses real emergencies.** On the latest freshly written
+  sentences the rules were right on 11 of 20: 6 of 12 emergencies were missed and 3 of
+  8 harmless sentences were flagged. Examples missed: "Dad is talking gibberish all of a
+  sudden.", "My brother's leg is gushing blood." The sentences were written by the same
+  author as the rules, so this is **not independent validation**.
+- **No rule match does not mean "safe".** A real emergency can be saved as Normal.
+- **Nobody is alerted.** The app does not call anyone, alert staff in real time, or show
+  staff a chat that has not been submitted.
+- The "Emergency: call 112" notice is **English only**.
+- Safety rules and wording have had **no clinical review**. Hindi, Urdu and Dogri
+  safety wording has had no fluent-speaker review
+  ([backend/TRANSLATION_REVIEW.md](backend/TRANSLATION_REVIEW.md)).
+- No testing with real patients, clinicians, recordings or phones.
 
 ## Documentation
 
+- [MENTOR_TECHNICAL_REVIEW.md](MENTOR_TECHNICAL_REVIEW.md) — full technical review: architecture, safety, ML, testing, risks, proposals.
+- [MODEL_TEST_REPORT.md](MODEL_TEST_REPORT.md) — model and test results with their limits.
 - [backend/README.md](backend/README.md) — setup details, full API list by phase, AI models, queue/appointments, i18n/kiosks, troubleshooting, adding migrations.
 - [HealthSpeak_AI_CONTEXT.md](HealthSpeak_AI_CONTEXT.md) — project brief, safety rules, phase plan.
 - Interactive API reference: `/docs` on the running backend.
@@ -143,14 +237,26 @@ Never run `docker compose down -v` casually — it deletes the database volume.
 
 ## Known limitations
 
-- **Translation is not verified with the real model.** The gated IndicTrans2 model needs a Hugging Face login; the code path has only been tested with a stand-in engine. Check medical vocabulary and Hindi/Urdu–English code-switching before relying on it.
-- **Hindi and Urdu speech recognition is untested.** Only synthetic English audio has been used. Whisper-small quality on Hindi/Urdu speech, accents and noisy clinics is unknown.
+See also [Safety limitations](#safety-limitations).
+
+- **Translation quality is not verified.** The real IndicTrans2 model has been run on a few synthetic sentences; no fluent speaker has reviewed its output. It can lose negation, numbers or who is affected.
+- **Hindi and Urdu speech recognition is untested.** Only synthetic English audio has been used. Whisper quality on Hindi/Urdu speech, accents and noisy clinics is unknown.
 - **The symptom lexicon and department routing rules are DRAFT** and need clinical review. The "attention" flags are a visibility aid, not triage.
-- **Hindi and Urdu UI strings need native-speaker review.**
-- **Not a medical device.** No diagnosis, prescribing or emergency handling. Do not use for real patient care.
-- **Single-machine setup.** A clean install on a second machine has not been verified yet.
-- **Notifications are recorded in-app only**; no SMS/email/WhatsApp delivery is connected.
-- Speech runs roughly in real time on CPU (≈35 s for a 44 s recording on the development PC); a GPU is recommended for busy use.
+- **Hindi and Urdu UI strings need native-speaker review.** Dogri has no reviewed wording.
+- **ML models are experimental:** small synthetic dataset, one author, clear overfitting.
+- **Consent wording is a draft** awaiting legal, privacy and clinical approval.
+- **Stored health data is not encrypted by the application**, and the system is not end-to-end encrypted.
+- **Not a medical device.** No diagnosis or prescribing. The emergency guidance is provisional. Do not use for real patient care.
+- **Single-machine setup.** A clean install on a second machine has not been verified.
+- **Notifications are in-app only.** No SMS/email/WhatsApp notification delivery is connected.
+- Speech runs roughly in real time on CPU (≈35 s for a 44 s recording on the development PC with Whisper small); a GPU is recommended for busy use.
+
+## Proposed next steps (not implemented)
+
+A hospital definition of "urgent" and clinician review of the rules; independent test
+sentences; fluent-speaker review; consented, clinician-labelled data with ethics
+approval; consented speech testing; encryption, retention and security review before
+any deployment.
 
 ## Deployment requirements (before any real use)
 

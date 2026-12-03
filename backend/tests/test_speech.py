@@ -208,6 +208,27 @@ def test_empty_transcript_is_rejected(client, patient):
     assert upload(client, h, cid, tone_wav()).status_code == 422
 
 
+@pytest.mark.parametrize("junk", ["......", " . . . ", "…", "-", "?!", "۔۔۔", "।।"])
+def test_transcript_without_letters_or_digits_is_rejected(client, patient, db, junk):
+    h, cid = patient
+    asr_slot.override(FakeASR(junk))
+    r = upload(client, h, cid, tone_wav())
+    assert r.status_code == 422
+    assert r.json()["detail"] == "No words were recognised. Please try speaking again."
+    rec = db.scalar(select(AudioTranscription))
+    assert rec.status == "failed" and rec.error_code == "no_speech"
+    assert audio_files() == []
+
+
+@pytest.mark.parametrize("answer", ["No", "Yes.", "Okay.", "3", "no...", "हाँ", "نہیں", "ना।"])
+def test_short_real_answers_are_kept(client, patient, answer):
+    h, cid = patient
+    asr_slot.override(FakeASR(answer))
+    r = upload(client, h, cid, tone_wav())
+    assert r.status_code == 201, r.text
+    assert r.json()["text"] == answer
+
+
 def test_other_patient_cannot_upload_to_conversation(client, patient):
     _, cid = patient
     other = client.post("/api/patients/register", json={

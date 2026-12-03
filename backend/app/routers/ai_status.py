@@ -10,6 +10,7 @@ from app.ai.model_loader import EngineUnavailable, asr_slot, translation_slot
 from app.core.config import get_settings
 from app.core.enums import Role
 from app.core.permissions import require_roles
+from app.ml import model as ml_model
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -24,11 +25,28 @@ class ModelStatusOut(BaseModel):
     load_seconds: float | None
 
 
+TRIAGE_USE = {
+    "department": "Experimental suggestion; staff confirm the department. Emergency rules are unaffected.",
+    "priority": "Experimental, shadow only: does not determine priority. Emergency rules override it.",
+}
+
+
+class TriageModelOut(BaseModel):
+    name: str
+    state: str
+    detail: str | None
+    threshold: float | None
+    info: dict | None
+    experimental: bool = True
+    use: str
+
+
 class AiStatusOut(BaseModel):
     ai_enabled: bool
     ffmpeg_available: bool
     audio_retention: bool
     models: list[ModelStatusOut]
+    triage_models: list[TriageModelOut]
 
 
 @router.get("/status", response_model=AiStatusOut,
@@ -42,8 +60,13 @@ def ai_status(load: bool = False) -> AiStatusOut:
             except EngineUnavailable:
                 pass
     s = get_settings()
+    triage = [ml_model.get(name) for name in ml_model.NAMES]
     return AiStatusOut(
         ai_enabled=s.ai_enabled, ffmpeg_available=audio.ffmpeg_available(s),
         audio_retention=s.audio_keep_after_processing,
         models=[ModelStatusOut(**vars(slot.status())) for slot in (asr_slot, translation_slot)],
+        triage_models=[TriageModelOut(name=m.name, state=m.state, detail=m.detail,
+                                      threshold=m.threshold if m.state == "ready" else None, info=m.info,
+                                      use=TRIAGE_USE[m.name])
+                       for m in triage],
     )

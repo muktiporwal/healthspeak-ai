@@ -11,6 +11,9 @@
 import json
 import logging
 
+from fastapi import HTTPException, Request
+
+from app.ai.guardrails import has_invalid_characters
 from app.core.config import Settings
 
 SECURITY_HEADERS = [
@@ -53,6 +56,26 @@ class SecurityMiddleware:
             await send(message)
 
         return await self.app(scope, receive, send_with_headers)
+
+
+async def reject_control_characters(request: Request) -> None:
+    """Applied to every route: no NUL / control characters / broken Unicode in query values or JSON text.
+    Passwords are left alone (they are only hashed)."""
+    pending = [v for _, v in request.query_params.multi_items()]
+    if request.headers.get("content-type", "").lower().startswith("application/json"):
+        try:
+            pending.append(json.loads(await request.body() or b"null"))
+        except (ValueError, RecursionError):
+            pass  # the normal validation reports unreadable JSON
+    while pending:
+        value = pending.pop()
+        if isinstance(value, str):
+            if has_invalid_characters(value):
+                raise HTTPException(422, "Text contains characters that are not allowed.")
+        elif isinstance(value, dict):
+            pending += [v for k, v in value.items() if "password" not in k.lower()] + list(value)
+        elif isinstance(value, list):
+            pending += value
 
 
 class StripQueryFromAccessLog(logging.Filter):

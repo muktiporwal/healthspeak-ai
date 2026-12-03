@@ -7,6 +7,7 @@ import {
   FieldEvidencePanel,
   HistoryPanel,
   PriorityChip,
+  SafetyPanel,
   StatusChip,
 } from "../staff/IntakeInsights.jsx";
 
@@ -27,6 +28,7 @@ export default function DoctorIntakeDetails({ intakeId, notify }) {
   const symptoms = (intake.symptoms || []).filter((s) => s.review_status !== "rejected");
   return (
     <div data-testid="doctor-intake">
+      <SafetyPanel safety={intake.safety} />
       <div className="workspace-section">
         <span className="eyebrow">PRIORITY</span>
         <p>

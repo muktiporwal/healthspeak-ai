@@ -20,8 +20,11 @@ from sqlalchemy.orm import Session, sessionmaker
 # Settings fail closed (APP_ENV defaults to production). The tests exercise the development demo behaviour
 # explicitly, so a checkout without a .env still runs them. This must happen before the app is imported.
 os.environ.setdefault("APP_ENV", "development")
+# The tests assert the default allowed origin; a developer's .env must not change what they check.
+os.environ["CORS_ORIGINS"] = "http://localhost:5173,http://127.0.0.1:5173"
 
 from app.core.config import get_settings  # noqa: E402
+from app.ml import model as ml_model  # noqa: E402
 from app.core.enums import Role, UiLanguage
 from app.database.base import Base
 from app.database.models import User
@@ -113,6 +116,9 @@ def _isolate_ai(monkeypatch, tmp_path):
         slot.reset()
         monkeypatch.setattr(slot, "_factory", _models_not_installed)
     monkeypatch.setattr(get_settings(), "audio_storage_dir", str(tmp_path / "audio"))
+    # No trained triage models unless a test opts in: results must not depend on a local training run.
+    monkeypatch.setattr(get_settings(), "ml_artifacts_dir", str(tmp_path / "no-ml-models"))
+    ml_model.reset()
     yield
     for slot in (asr_slot, translation_slot):
         slot.reset()

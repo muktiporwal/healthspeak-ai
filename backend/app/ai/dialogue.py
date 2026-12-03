@@ -92,6 +92,13 @@ def _clause_bounds(t: str, start: int, end: int) -> tuple[int, int]:
     return left, (min(rights) if rights else len(t))
 
 
+def _asked_no(rest: str, lang: str) -> bool:
+    """"<symptom>? <no>" and nothing else: "?" ends the clause, so the answer would otherwise be lost.
+    Uses the existing negation words; UNREVIEWED by a fluent speaker."""
+    words = "|".join(map(re.escape, map(_norm_native, NEGATION_AFTER[lang])))
+    return bool(re.match(rf"[^?؟।۔.!\n]{{0,8}}[?؟]\s*(?:(?:जी|جی)[\s,،]+)?(?:{words})\s*[।۔.!]*\s*$", rest))
+
+
 def native_gloss(text: str, lang: str) -> tuple[str, list[GlossHit]]:
     """Short English sentences ("I have fever.") for symptoms found by literal Hindi/Urdu phrases.
 
@@ -120,7 +127,7 @@ def native_gloss(text: str, lang: str) -> tuple[str, list[GlossHit]]:
         cs, ce = _clause_bounds(t, s, e)
         after, before = t[e:ce], t[cs:s]
         negated = any(c in after[:28] for c in NEGATION_AFTER[lang]) or any(
-            c in before[-16:] for c in NEGATION_BEFORE[lang])
+            c in before[-16:] for c in NEGATION_BEFORE[lang]) or _asked_no(t[e:], lang)
         if not any(h.term == term and h.negated == negated for h in hits):
             hits.append(GlossHit(term, negated))
     duration = _duration_phrase(t, lang)
@@ -287,14 +294,15 @@ def guard_turn(*, kind: str, lang: str, emergency_number: str, repeats: int = 0)
 
 def plan_turn(*, lang: str, combined_en: str, details: dict, asked: list[str], suggestion: dict,
               patient_turns: int, emergency_number: str, max_questions: int,
-              greeting: bool = False) -> Turn:
+              greeting: bool = False, risk_findings=()) -> Turn:
     """Decide the assistant's next message from the whole conversation so far."""
     t = TEMPLATES[lang]
     ex = text_processing.extract(combined_en)
     terms = [m.term for m in ex.reported]
     uncertain = {m.term for m in ex.reported if m.status == "uncertain"}
     attention = [a for a in suggestion.get("attention", []) if a.get("context") in ("current", "uncertain")]
-    urgent = urgency.is_urgent(terms, attention)
+    urgent_by_symptoms = urgency.is_urgent(terms, attention)
+    urgent = urgency.is_urgent(terms, attention, risk_findings)
     loc = details.get("location", {})
     caution = ("stomach pain" in terms and "fever" in terms and loc.get("side") == "right"
                and loc.get("region") == "lower")
@@ -349,6 +357,11 @@ def plan_turn(*, lang: str, combined_en: str, details: dict, asked: list[str], s
                                                why=listing([_name(x, lang) for x in why]) or listing(names))
         return dept_sentence()
 
+    mine, others = urgency.affected(terms, risk_findings)
+    only_others = others and not mine  # the emergency is not described as the patient's own
+    if only_others:
+        dept_meta = None  # the patient's department says nothing about the other person
+
     meta_common = {
         "engine": DIALOGUE_ENGINE, "asked_so_far": asked,
         "symptoms": [{"term": m.term, "status": m.status,
@@ -359,10 +372,17 @@ def plan_turn(*, lang: str, combined_en: str, details: dict, asked: list[str], s
     }
 
     if urgent:  # emergency guidance first, no questions in the way
+        if only_others:
+            parts = [t["urgent_other"].format(number=emergency_number), t["next"]]
+            return Turn(" ".join(parts), {**meta_common, "stage": "urgent", "asked": None, "affected": "other"})
         parts = [t["urgent"].format(number=emergency_number)]
+        if others:
+            parts.append(t["urgent_other"].format(number=emergency_number))
         if understood:
             parts.append(t["understood"].format(list=listing(understood)))
-        parts += [urgent_dept_sentence(), t["prelim"], t["next"]]
+        if urgent_by_symptoms:  # self-harm / overdose wording alone gets no department talk
+            parts += [urgent_dept_sentence(), t["prelim"]]
+        parts.append(t["next"])
         return Turn(" ".join(parts), {**meta_common, "stage": "urgent", "asked": None})
 
     slot = next_slot(ex, details, asked, max_questions)

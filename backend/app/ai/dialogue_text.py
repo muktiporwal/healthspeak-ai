@@ -6,7 +6,7 @@ The assistant never diagnoses, prescribes or reassures. Every sentence either as
 repeats what the patient said, or gives a PRELIMINARY department suggestion for staff to confirm.
 """
 
-DIALOGUE_TEXT_VERSION = "dlg-text-2026-11-26"
+DIALOGUE_TEXT_VERSION = "dlg-text-2026-12-03"
 
 # ---------------------------------------------------------------- templates
 TEMPLATES: dict[str, dict[str, str]] = {
@@ -25,6 +25,8 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "q_associated": ("Do you also have any other symptoms, such as fever, vomiting, cough or trouble "
                          "breathing? If not, you can say no."),
         "q_medicines": "Are you taking any medicines, or do you have any allergies? If not, you can say no.",
+        # Someone else may be in danger: must not read as if the patient is. DRAFT, unreviewed.
+        "urgent_other": "What you described may be an emergency for the person affected. Do not wait: call {number} now, or take them to the nearest emergency department.",
         "urgent": ("Some of the symptoms you described can be serious. Please do not wait: go to the "
                    "nearest emergency department now or call {number}, and if possible ask someone to "
                    "go with you."),
@@ -79,6 +81,9 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "q_associated": ("क्या आपको और भी कोई लक्षण हैं, जैसे बुखार, उल्टी, खांसी या सांस लेने में तकलीफ़? "
                          "अगर नहीं, तो आप \"नहीं\" कह सकते हैं।"),
         "q_medicines": "क्या आप कोई दवा ले रहे हैं, या आपको कोई एलर्जी है? अगर नहीं, तो आप \"नहीं\" कह सकते हैं।",
+        # Someone else may be in danger: must not read as if the patient is. DRAFT, unreviewed.
+        # NEEDS FLUENT-SPEAKER REVIEW (unreviewed draft): see backend/TRANSLATION_REVIEW.md
+        "urgent_other": "आपने जो बताया है, वह उस व्यक्ति के लिए आपात स्थिति हो सकती है। इंतज़ार न करें: अभी {number} पर कॉल करें या उन्हें नज़दीकी आपातकालीन विभाग ले जाएँ।",
         "urgent": ("आपके बताए कुछ लक्षण गंभीर हो सकते हैं। कृपया इंतज़ार न करें: अभी नज़दीकी आपातकालीन विभाग जाएँ "
                    "या {number} पर कॉल करें, और हो सके तो किसी को अपने साथ ले जाएँ।"),
         "caution": ("पेट के निचले दाएँ हिस्से में दर्द के साथ बुखार होने पर कभी-कभी तुरंत चिकित्सा जाँच की ज़रूरत "
@@ -130,6 +135,9 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "q_associated": ("کیا آپ کو اور بھی کوئی علامت ہے، جیسے بخار، قے، کھانسی یا سانس لینے میں تکلیف؟ اگر نہیں تو "
                          "آپ \"نہیں\" کہہ سکتے ہیں۔"),
         "q_medicines": "کیا آپ کوئی دوا لے رہے ہیں، یا آپ کو کوئی الرجی ہے؟ اگر نہیں تو آپ \"نہیں\" کہہ سکتے ہیں۔",
+        # Someone else may be in danger: must not read as if the patient is. DRAFT, unreviewed.
+        # NEEDS FLUENT-SPEAKER REVIEW (unreviewed draft): see backend/TRANSLATION_REVIEW.md
+        "urgent_other": "آپ نے جو بتایا ہے، وہ اس شخص کے لیے ہنگامی صورتحال ہو سکتی ہے۔ انتظار نہ کریں: ابھی {number} پر کال کریں یا انہیں قریبی ایمرجنسی ڈیپارٹمنٹ لے جائیں۔",
         "urgent": ("آپ کی بتائی ہوئی کچھ علامات سنگین ہو سکتی ہیں۔ براہ کرم انتظار نہ کریں: ابھی قریبی ایمرجنسی "
                    "ڈیپارٹمنٹ جائیں یا {number} پر کال کریں، اور ممکن ہو تو کسی کو اپنے ساتھ لے جائیں۔"),
         "caution": ("پیٹ کے نچلے دائیں حصے میں درد کے ساتھ بخار ہو تو بعض اوقات فوری طبی معائنے کی ضرورت پڑ سکتی ہے۔ "
@@ -183,6 +191,9 @@ TEMPLATES: dict[str, dict[str, str]] = {
                          "जेकर नेईं, तां तुस \"नेईं\" आखी सकदे ओ।"),
         "q_medicines": ("केह् तुस कोई दवाई लैंदे ओ, जां तुसेंगी कुसै चीजै थमां ऐलर्जी ऐ? जेकर नेईं, तां तुस "
                         "\"नेईं\" आखी सकदे ओ।"),
+        # Someone else may be in danger: must not read as if the patient is. DRAFT, unreviewed.
+        # NEEDS FLUENT-SPEAKER REVIEW (unreviewed draft): see backend/TRANSLATION_REVIEW.md
+        "urgent_other": "तुसें जो दस्सेआ ऐ, ओह् उस माह्नू आस्तै इमरजेंसी होई सकदी ऐ। देर नेईं करो: हुन्नै {number} पर फोन करो जां उनेंगी नेड़ले इमरजेंसी विभाग च लेई जाओ।",
         "urgent": ("तुंदे दस्से दे किश लक्षण गंभीर होई सकदे न। मेहरबानी करियै देर नेईं करो: हुन्नै नेड़ले "
                    "इमरजेंसी विभाग च जाओ जां {number} पर फोन करो, ते होई सकै तां कुसै गी अपने कन्नै लेई जाओ।"),
         "caution": ("पेट दे थल्ले सज्जे पासे दर्द कन्नै बुखार होऐ तां कदें-कदें तुरंत डाक्टरी जांच दी लोड़ पेई "

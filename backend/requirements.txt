@@ -10,6 +10,10 @@ email-validator>=2.2,<3.0
 python-multipart>=0.0.18  # audio file uploads
 tzdata>=2024.1  # time-zone database (Windows has none built in)
 
+# Experimental triage models (TF-IDF + Logistic Regression, app/ml). Retrain after changing these.
+scikit-learn>=1.9,<1.10
+joblib>=1.4,<2.0
+
 # Testing
 pytest>=8.3,<9.0
 httpx>=0.28,<1.0

@@ -41,6 +41,108 @@ const detailText = (attrs) => {
   return out;
 };
 
+// ---------- experimental model advice (staff only) ----------
+
+const percent = (p) => `${Math.round(p * 100)}%`;
+
+const NO_ANSWER = {
+  unavailable: "Model not available - only the rules were used.",
+  disabled: "Model switched off - only the rules were used.",
+  no_input: "No current complaint of the patient's own was found, so the model was not asked.",
+  unsupported_language: "The text is not English, so the model was not asked.",
+  error: "The model failed - only the rules were used.",
+};
+
+const AGREEMENT = {
+  agrees: "agrees with the rules",
+  conflict: "DISAGREES with the rules - check",
+  fills_gap: "used as the suggestion because the rules did not decide",
+  low_confidence: "low confidence - not used",
+  inactive_department: "department not active - not used",
+};
+
+const PRIORITY_CLASS = { urgent: "Urgent", routine: "Routine" };
+
+export function MlAdvice({ ml }) {
+  if (!ml) return null;
+  const d = ml.department || {};
+  const p = ml.priority || {};
+  return (
+    <div className="review-reasons" data-testid="ml-advice">
+      <b>Experimental models · TF-IDF + Logistic Regression · synthetic training data, not clinically validated</b>
+      <small data-testid="ml-limits">
+        The department is a suggestion that staff confirm. The priority model runs in shadow only: it does not
+        determine the actual priority. Emergency rules override both. Clinical use would need clinician-labelled
+        data and clinical review.
+      </small>
+      <p data-testid="ml-department">
+        Department suggestion (experimental):{" "}
+        {d.status === "ok" ? (
+          <>
+            {d.name} ({percent(d.probability)}) - {AGREEMENT[d.agreement]}.
+            <small>
+              Model's top choices: {d.top.map((t) => `${t.name} ${percent(t.probability)}`).join(", ")}
+            </small>
+          </>
+        ) : (
+          NO_ANSWER[d.status] || d.status
+        )}
+      </p>
+      <p data-testid="ml-priority">
+        Priority model (experimental, shadow only - not used):{" "}
+        {p.model_class ? `would say ${PRIORITY_CLASS[p.model_class]} (${percent(p.probability)})` : "no answer"}
+        {p.emergency_rule && <small>An emergency rule matched. The rule decides, whatever the model says.</small>}
+        {!p.emergency_rule && p.recommendation === "staff_review" &&
+          (p.reasons || []).map((r) => <small key={r}>{r}</small>)}
+        <small>Use the saved priority shown for this intake, not this line.</small>
+      </p>
+    </div>
+  );
+}
+
+// ---------- safety record (staff and the assigned doctor only) ----------
+
+const ANALYSIS_STATUS = {
+  completed: "Automatic analysis completed",
+  failed: "Automatic analysis FAILED - read the patient's words",
+  waiting_for_translation: "NOT analysed: waiting for a translation - read the patient's words",
+};
+
+export function SafetyPanel({ safety }) {
+  if (!safety) return null;
+  const { analysis_status: status, reasons, warnings, statements } = safety;
+  if (status === "completed" && !reasons.length && !warnings.length) return null;
+  return (
+    <div className={"workspace-section priority-panel" + (reasons.length ? " urgent" : "")} data-testid="safety-panel">
+      <span className="eyebrow">SAFETY CHECK · PROVISIONAL RULES, NOT A CLINICAL ASSESSMENT</span>
+      <p data-testid="safety-analysis-status">
+        <b>{ANALYSIS_STATUS[status] || status}</b>
+      </p>
+      {reasons.map((r) => (
+        <p key={r}>
+          <b>Why urgent:</b> {r}
+        </p>
+      ))}
+      {warnings.map((w) => (
+        <small key={w} className="demo-note">
+          {w}
+        </small>
+      ))}
+      {statements.map((s) => (
+        <small key={s.seq}>
+          Patient's words (message {s.seq}): <q dir="auto">{s.text}</q>
+          {s.english && (
+            <>
+              {" "}
+              Machine translation: <q>{s.english}</q>
+            </>
+          )}
+        </small>
+      ))}
+    </div>
+  );
+}
+
 // ---------- priority (Urgent / Normal) ----------
 
 export function PriorityChip({ priority, source }) {
@@ -84,7 +186,7 @@ export function PriorityPanel({ intake, notify, onChanged }) {
           {intake.priority_source === "staff"
             ? "Set by staff"
             : urgent
-              ? "Set by the emergency rules (an emergency symptom or attention rule was found)"
+              ? "Set by the emergency rules (see the reason below)"
               : "No emergency symptom was found by the rules"}
         </small>
       </div>

@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
+from app.ai import guardrails
 from app.ai.model_loader import EngineUnavailable, translation_slot
 from app.core.enums import ContentLanguage, MessageSender, TranslationStatus
 from app.database.models import IntakeRecord, User
@@ -34,12 +35,12 @@ def translate_intake(db: Session, intake: IntakeRecord, actor: User | None) -> I
         parts, model = [], None
         for m in patient_msgs:
             if m.language == ContentLanguage.EN.value:
-                parts.append(m.content)
+                parts.append(guardrails.clean(m.content))
             elif m.english_text:  # already translated while chatting: reuse, do not translate twice
                 parts.append(m.english_text)
                 model = (m.meta or {}).get("translation_model") or model
             else:
-                result = engine.translate(m.content, ContentLanguage(m.language))
+                result = engine.translate(guardrails.clean(m.content), ContentLanguage(m.language))
                 parts.append(result.text)
                 model = f"{result.model_id}@{result.model_revision[:10]}"
     except EngineUnavailable as exc:

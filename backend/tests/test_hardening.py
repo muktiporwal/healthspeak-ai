@@ -17,7 +17,7 @@ from app import maintenance
 
 # Endpoints that are deliberately reachable without a login.
 PUBLIC = {
-    ("GET", "/api/health"), ("GET", "/api/health/db"), ("POST", "/api/auth/login"),
+    ("GET", "/api/health"), ("GET", "/api/health/db"), ("GET", "/api/health/live"), ("POST", "/api/auth/login"),
     ("GET", "/api/consent/current"), ("POST", "/api/patients/register"),
     # There is deliberately NO public doctor sign-up: administrators create doctor accounts.
     ("POST", "/api/kiosks/heartbeat"),  # needs a kiosk key instead of a login

@@ -19,9 +19,9 @@ Nothing here is ever final. Every suggestion has review_required = True; staff
 confirm or change the department. Rule weights are not probabilities, so no
 confidence percentage is reported (`confidence` is None).
 
-A future trained classifier can be plugged in by implementing `DepartmentClassifier`
-and calling `register_classifier`. None is provided because no reviewed, labelled
-dataset exists in this project; synthetic labels would only teach it our own guesses.
+This module is the rule classifier only. An experimental TF-IDF + Logistic Regression
+model (`app/ml`, SYNTHETIC training data) may afterwards fill a gap the rules left;
+see `app/ml/recommend.py`. No reviewed, labelled dataset exists in this project.
 """
 
 import hashlib
@@ -35,6 +35,7 @@ from app.ai.text_processing import classify_context, find_phrase, normalize
 CONFIDENCE_NOTE = ("Not a calibrated probability: rule weights only rank the rules that matched. "
                    "Staff must confirm the department.")
 CLOSE_CALL_RATIO = 0.8
+NO_CONCERN = "No health concern was found in the text, so no department is suggested."
 
 
 @dataclass
@@ -203,7 +204,7 @@ class RuleBasedClassifier:
             reasons.append("Equal scores for: " + ", ".join(c.name for c in ranked) + ". Staff must choose.")
         elif not (excluded or attention or text_processing.extract(text).health_related):
             status, dept = "out_of_scope", (None, None, None)
-            reasons.append("No health concern was found in the text, so no department is suggested.")
+            reasons.append(NO_CONCERN)
         elif default:
             status, dept = "default", default
             reasons.append("No routing rule matched a current symptom; the default department is shown "

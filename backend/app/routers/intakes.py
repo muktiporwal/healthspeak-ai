@@ -7,15 +7,19 @@ Access (this phase):
 - admin:   no access to intakes
 """
 
+import logging
 import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.ai import guardrails
 from app.ai.audio import AudioRejected
+from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.enums import ContentLanguage, ReviewStatus, Role
 from app.core.permissions import require_roles
@@ -48,6 +52,7 @@ from app.services import (
 )
 
 router = APIRouter(tags=["intake"])
+log = logging.getLogger("healthspeak.intake")
 
 patient_only = require_roles(Role.PATIENT)
 staff_only = require_roles(Role.STAFF)
@@ -114,11 +119,28 @@ def read_conversation(conv: Conversation = Depends(_my_conversation)):
              status_code=status.HTTP_201_CREATED)
 def send_message(body: MessageCreate, conv: Conversation = Depends(_my_conversation),
                  db: Session = Depends(get_db)) -> MessageExchange:
+    settings = get_settings()
+    lang = body.language.value
+    safety_line = guardrails.safety_line(lang, settings.emergency_number)
+    if settings.rate_limit_enabled and settings.chat_messages_per_minute > 0:
+        wait = ratelimit.limiter.check_and_hit(("chat", str(conv.patient_id)), settings.chat_messages_per_minute, 60)
+        if wait and not guardrails.is_emergency(body.content, lang):
+            refused = ratelimit.too_many("chat", wait)
+            refused.detail = f"You are sending messages very quickly. Please wait a minute. {safety_line}"
+            raise refused
     try:
         mine, ack = intake_service.add_message(db, conv, body)
-    except (intake_service.ConversationClosed, intake_service.TooManyMessages,
-            intake_service.ConsentMissing, intake_service.InvalidTranscription) as e:
+    except intake_service.TooManyMessages as e:
+        code, message = _ERRORS[type(e)]
+        raise HTTPException(code, f"{message} {safety_line}") from None
+    except (intake_service.ConversationClosed, intake_service.ConsentMissing,
+            intake_service.InvalidTranscription) as e:
         _fail(e)
+    except SQLAlchemyError as e:  # not saved: say so, and never leave the patient without the number
+        db.rollback()
+        log.error("A chat message could not be saved (%s)", type(e).__name__)  # no message text
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            f"Your message could not be saved. Please try again. {safety_line}") from None
     return MessageExchange(patient_message=MessageOut.model_validate(mine),
                            assistant_message=MessageOut.model_validate(ack))
 
